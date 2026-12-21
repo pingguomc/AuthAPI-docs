@@ -6,14 +6,14 @@
 
 后台采用**独立鉴权**，与主站会话隔离：
 
-- 一个系统角色为 `admin` 的用户，后台账户有且唯一（见 [console_admins../../../SQL.md#后台账户-console_admins)）。
+- 一个系统角色为 `admin` 的用户，后台账户有且唯一（见 [console_admins](../../../SQL.md#后台账户-console_admins)）。
 - **登录**：校验主站 Cookie（确认已登录且为 `admin`）+ 输入后台密码，通过后签发后台 JWT。若该后台账户处于**待设密**状态（`must_change_password = true`，即新提升或已被重置），登录接口返回 `403`、`error` 为 `ConsolePasswordNotSet`，前端须引导其先走 `POST /management/console/auth/set-password`。
 - **请求校验**：后台业务接口**同时校验**：
   1. 主站 Cookie——确认当前用户已登录主站且系统角色为 `admin`；
   2. 请求头 `Authorization: Bearer {JWT}`——校验后台会话有效（JWT 签名 + `jti` 在缓存中有效）。
 - 两者都有效才放行；Cookie 或 JWT 任一无效返回 `401`。
 - **后台级别**：`console_admins.role` 分 `admin`（普通管理）与 `super_admin`（超级管理）。用户被提升为 `admin` 时**创建后台账户并处于『待设密』状态**（首次进入后台须先设置强密码，非自动生成）；由后端终端 `/admin` 命令设置者为 `super_admin` 并随即生成强密码（见 [后端命令系统](../../../backend.md)）。SuperAdmin 的后台密码**仅能由终端 `/admin` 控制**，后台接口不可改、不可重置。
-- 后台操作一律写入[后台审计日志../../../SQL.md#后台审计日志-console_audit_logs)。
+- 后台操作一律写入[后台审计日志](../../../SQL.md#后台审计日志-console_audit_logs)。
 
 **缓存**：主站会话与后台 JWT 均**存于缓存，不落库**，见 [缓存](../../../cache.md)。后台会话键 `console_session:{jti}`。
 
