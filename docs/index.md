@@ -4,34 +4,42 @@
 
 ## 本目录索引
 
-### 主端点
+> 端点文档统一收纳在 `endpoints/` 目录下，本目录只保留索引与通用规范文档。
 
-- [user 端点](EP-user.md)
-- [email 端点](EP-email.md)
-- [management 端点](management/index.md)
-- [management users 端点](management/EP-users.md)
-- [management 前缀 端点](management/EP-prefixes.md)
-- [management votes 端点](management/EP-votes.md)
-- [management issues 端点](management/EP-issues.md)
-- [management bans 端点](management/EP-bans.md)
-- [management audit-logs 端点](management/EP-audit-logs.md)
-- [management yggdrasil 端点](management/EP-yggdrasil.md)
-- [management console 后台端点](management/console/index.md)
-- [votes 投票端点](EP-votes.md)
-- [issues 议题端点](EP-issues.md)
-- [captcha 端点](EP-captcha.md)
+### 主端点（`endpoints/`）
+
+- [user 端点](endpoints/EP-user.md)
+- [email 端点](endpoints/EP-email.md)
+- [votes 投票端点](endpoints/EP-votes.md)
+- [issues 议题端点](endpoints/EP-issues.md)
+- [captcha 端点](endpoints/EP-captcha.md)
+
+### management 端点（`endpoints/management/`）
+
+- [management 端点](endpoints/management/index.md)
+- [management users 端点](endpoints/management/EP-users.md)
+- [management 前缀 端点](endpoints/management/EP-prefixes.md)
+- [management votes 端点](endpoints/management/EP-votes.md)
+- [management issues 端点](endpoints/management/EP-issues.md)
+- [management bans 端点](endpoints/management/EP-bans.md)
+- [management audit-logs 端点](endpoints/management/EP-audit-logs.md)
+- [management yggdrasil 端点](endpoints/management/EP-yggdrasil.md)
+- [management console 后台端点](endpoints/management/console/index.md)
+
+### Yggdrasil 相关（`endpoints/yggdrasil/`）
+
+- [Yggdrasil 入口](endpoints/yggdrasil/index.md)
+- [材质和扩展 API](endpoints/yggdrasil/EP-api.md)
+- [authserver（用户部分）](endpoints/yggdrasil/EP-authserver.md)
+- [sessionserver（会话与角色）](endpoints/yggdrasil/EP-sessionserver.md)
+- [签名密钥对](endpoints/yggdrasil/signature.md)
+
+### 通用规范
+
 - [错误码速查表](./error.md)
 - [数据库表结构（SQL）](./SQL.md)
 - [缓存（Cache）](./cache.md)
 - [速率限制](./ratelimit.md)
-
-### Yggdrasil 相关
-
-- [Yggdrasil 入口](./yggdrasil/index.md)
-- [材质和扩展 API](yggdrasil/EP-api.md)
-- [authserver（用户部分）](yggdrasil/EP-authserver.md)
-- [sessionserver（会话与角色）](yggdrasil/EP-sessionserver.md)
-- [签名密钥对](./yggdrasil/signature.md)
 
 ## 技术约定
 

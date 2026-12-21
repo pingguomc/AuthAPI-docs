@@ -2,7 +2,7 @@
 
 Yggdrasil 管理端点。从 `/management` 索引拆出，见 [management 索引](index.md)。
 
-管理 Yggdrasil 角色与材质资源，数据模型见 [SQL.md](../SQL.md) 的 `yggdrasil_*` 表。
+管理 Yggdrasil 角色与材质资源，数据模型见 [SQL.md](../../SQL.md) 的 `yggdrasil_*` 表。
 
 ## 权限
 
@@ -13,7 +13,7 @@ Yggdrasil 管理端点。从 `/management` 索引拆出，见 [management 索引
 | `management.yggdrasil.profiles` | 角色管理 | `Moderator` |
 | `management.yggdrasil.textures` | 材质管理 | `Moderator` |
 
-> 去除了旧的“启动器会话管理”与“令牌管理”；令牌不落库（见 [缓存](../cache.md)），故不在此提供管理端点。
+> 去除了旧的“启动器会话管理”与“令牌管理”；令牌不落库（见 [缓存](../../cache.md)），故不在此提供管理端点。
 
 ## 目录
 

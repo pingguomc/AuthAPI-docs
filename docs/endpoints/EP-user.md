@@ -1,6 +1,6 @@
 # 端点：/user
 
-本端点需要身份验证的采用 [Cookie HttpOnly 会话](./index.md#cookie-格式)，在端点后标 (cookie身份验证)。
+本端点需要身份验证的采用 [Cookie HttpOnly 会话](../index.md#cookie-格式)，在端点后标 (cookie身份验证)。
 
 ## 目录
 
@@ -74,7 +74,7 @@
 
 **响应**：成功返回HTTP状态码 `200`，通过 `Set-Cookie` 响应头下发会话凭据，无响应体。
 
-**备注**：账号级登录失败达到阈值时返回 `403 LoginLocked`（见 [速率限制](./ratelimit.md#账号登录失败锁定loginlocked)）；登录成功后对应失败计数清零。
+**备注**：账号级登录失败达到阈值时返回 `403 LoginLocked`（见 [速率限制](../ratelimit.md#账号登录失败锁定loginlocked)）；登录成功后对应失败计数清零。
 
 ## GET /user/me (Cookie身份验证)
 

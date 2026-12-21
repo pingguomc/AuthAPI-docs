@@ -1,6 +1,6 @@
 # 端点：/management/issues
 
-Issue 管理端点。管理侧管理议题的`标签分配`与`开/关`。用户侧创建/浏览/评论见 [../EP-issues.md](../EP-issues.md)。数据模型见 [SQL.md](../SQL.md#issue议题)。
+Issue 管理端点。管理侧管理议题的`标签分配`与`开/关`。用户侧创建/浏览/评论见 [../EP-issues.md](../EP-issues.md)。数据模型见 [SQL.md](../../SQL.md#issue议题)。
 
 ## 目录
 
