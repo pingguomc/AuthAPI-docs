@@ -16,7 +16,7 @@
 - [Yggdrasil 管理（/management/yggdrasil）](EP-yggdrasil.md)
 - [前缀（/management/prefix-presets、授予/收回）](EP-prefixes.md)
 - [投票管理（/management/votes）](EP-votes.md)
-- [Issue 管理（/management/issues）](EP-issues.md)
+- [讨论区管理（/management/discussion）](../discussion/EP-management.md)（隶属可独立开关的讨论区模块，见[模块总览](../discussion/index.md)）
 - [封禁（/management/bans）](EP-bans.md)
 - [审计日志（/management/audit-logs）](EP-audit-logs.md)
 - [管理后台（/management/console）](console/index.md)
@@ -29,22 +29,24 @@
 | `management.prefix.assign`   | 前缀授予/收回        | `Moderator`（版主）              |
 | `management.votes`           | 投票创建 / 管理      | `Moderator`（版主）              |
 | `management.votes.data`      | 查看投票统计数据       | `Helper`（协管）                 |
-| `management.issues`          | Issue 标签分配、开/关 | `Helper` ~ `Moderator`（分见下表） |
+| `management.discussion`      | 讨论区管理（分类、关闭/重开、置顶、锁定、恢复） | `Moderator`（版主）              |
 | `management.bans`            | 封禁管理           | `Moderator`                  |
 | `management.audit_logs`      | 主站审计日志查询       | `Moderator`                  |
 
 > 身份组与系统角色的**写入**（分配/变更）在后台 [/management/console](console/index.md)，本端点仅读出。前缀预设的维护同样在后台 console，本端点的前缀子模块仅负责**授予 / 收回**。
 
-Issue 相关操作的角色映射：
+讨论区相关操作的角色映射（模块开启时才生效，见[讨论区总览](../discussion/index.md)）：
 
-| 操作           | 端点                              | 权限节点                   | 默认角色          |
-| ------------- | -------------------------------- | ----------------------- | -------------- |
-| 标签创建 / 删除    | 后台 console                        | `issues.labels.manage`  | `Admin`（管理）     |
-| 给议题分配标签       | `/management/issues/{id}/labels`  | `issues.labels.assign`  | `Helper`（协管）    |
-| 议题打开/关闭（带原因）  | `/management/issues/{id}/state`   | `management.issues`     | `Moderator`（版主） |
-| 查看私有议题         | —                                | `issues.private_read`   | `Moderator`（版主） |
+| 操作                        | 端点                                             | 权限节点                 | 默认角色          |
+| ------------------------- | ---------------------------------------------- | -------------------- | -------------- |
+| 分类创建 / 修改 / 删除            | `/management/discussion/categories`            | `management.discussion` | `Moderator`（版主） |
+| 讨论关闭 / 重开（带原因）            | `/management/discussion/discussions/{n}/state` | `management.discussion` | `Moderator`（版主） |
+| 讨论置顶 / 锁定 / 恢复            | `/management/discussion/discussions/{n}/pin`、`/lock`、`/restore` | `management.discussion` | `Moderator`（版主） |
+| 在 `announcement` 分类发帖      | `/discussion/discussions`                      | `discussion.announce`   | `Moderator`（版主） |
+| 对任意讨论标记 / 取消答案            | `/discussion/discussions/{n}/answer`           | `discussion.answer`     | `Moderator`（版主） |
+| 删除他人讨论 / 评论                | `/discussion/discussions/{n}`、`.../comments/{c}` | `discussion.moderate`   | `Moderator`（版主） |
 
-> `issues.private_read` 默认授予 `Moderator` 及以上。
+> 讨论区**无私有 / 不可见概念**，全部讨论对已登录用户可见，故不存在 `private_read` 类节点。
 
 ---
 

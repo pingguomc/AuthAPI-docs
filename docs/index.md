@@ -11,8 +11,16 @@
 - [user 端点](endpoints/EP-user.md)
 - [email 端点](endpoints/EP-email.md)
 - [votes 投票端点](endpoints/EP-votes.md)
-- [issues 议题端点](endpoints/EP-issues.md)
 - [captcha 端点](endpoints/EP-captcha.md)
+
+### 讨论区模块（`endpoints/discussion/`，可独立开关）
+
+- [讨论区模块总览（含模块开关配置与权限模型）](endpoints/discussion/index.md)
+- [discussion 分类端点](endpoints/discussion/EP-categories.md)
+- [discussion 讨论端点](endpoints/discussion/EP-discussions.md)
+- [discussion 评论端点](endpoints/discussion/EP-comments.md)
+- [discussion 管理侧端点](endpoints/discussion/EP-management.md)
+- [discussion 检索端点（可选阶段）](endpoints/discussion/EP-search.md)
 
 ### management 端点（`endpoints/management/`）
 
@@ -20,7 +28,7 @@
 - [management users 端点](endpoints/management/EP-users.md)
 - [management 前缀 端点](endpoints/management/EP-prefixes.md)
 - [management votes 端点](endpoints/management/EP-votes.md)
-- [management issues 端点](endpoints/management/EP-issues.md)
+- [management 讨论区 端点](endpoints/discussion/EP-management.md)
 - [management bans 端点](endpoints/management/EP-bans.md)
 - [management audit-logs 端点](endpoints/management/EP-audit-logs.md)
 - [management yggdrasil 端点](endpoints/management/EP-yggdrasil.md)
@@ -51,7 +59,7 @@
 * `Content-Type` 均为 `application/json; charset=utf-8`。
 * 统一使用 ISO 8601 格式的 UTC 字符串表示时间。
 * 密码使用 Bcrypt 进行加盐哈希（Salt + Hashing）存储。
-* **输出转义**：所有对外渲染的文本（用户名、前缀、身份组名、投票/议题的标题/正文/评论、公告、角色名、OIDC 展示名等）一律**转义后输出**，杜绝 HTML / 富文本注入导致的存储型 XSS；任何按「按原样展示」设计的富文本字段须显式走白名单清洗后再渲染。
+* **输出转义**：所有对外渲染的文本（用户名、前缀、身份组名、投票/讨论的标题/正文/评论、公告、角色名、OIDC 展示名等）一律**转义后输出**，杜绝 HTML / 富文本注入导致的存储型 XSS；任何按「按原样展示」设计的富文本字段须显式走白名单清洗后再渲染。
 
 ### 错误信息格式
 
@@ -133,7 +141,8 @@ Http 状态码按通用约定返回。
     "email_register": true, //当前是否开启邮箱注册
     "email_login": true, //当前是否开启邮箱登录
     "find_oidc": true, //当前是否开启 OIDC （若开启，前端再访问/user/oidc/providers）
-    "find_captcha": true //当前是否开启人机验证 （若开启，前端再访问/captcha/config）
+    "find_captcha": true, //当前是否开启人机验证 （若开启，前端再访问/captcha/config）
+    "discussion": true //当前是否开启讨论区模块（可独立开关，见 endpoints/discussion/index.md；关闭时 /discussion/* 全部返回 404 DiscussionDisabled）
   },
   "motd": "Message of the Day"
 }

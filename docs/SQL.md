@@ -135,56 +135,73 @@
 
 > 唯一约束 `(vote_id, user_id, option_id)`；同一用户同一投票同一选项仅一条。
 
-## Issue（议题）
+## 讨论区（Discussion）
 
-类 GitHub Issues。公开 / 私有两种可见性。私有仅在**可见者**（创建者 + 有 `issue.private_read` 节点者）访问。无 assignee。
+类 GitHub Discussions 的讨论区，是**可独立开关的后端模块**（`config/discussion.toml` 的 `enabled`，见 [讨论区总览](endpoints/discussion/index.md)）。**无仓库层级**（系统即宿主）、**无投票功能**、**无私有讨论**（全部对已登录用户可见）。关闭模块仅使端点不可用，**不删除**下列表与既有数据。
 
-### 议题 (issues)
+### 讨论区分类 (discussion_categories)
 
-| 列名            | 约束                                            | 描述/备注        |
-|---------------|-----------------------------------------------|--------------|
-| id            | 主键                                            | 随机 UUID      |
-| creator_id    | 不为空，外键 `users(id)`                            | 创建者          |
-| title         | 不为空                                           | 标题           |
-| body          | 可为空                                           | 正文（Markdown） |
-| visibility    | NOT NULL，枚举 `public`/`private`，默认 `public`    | 可见性          |
-| state         | NOT NULL，枚举 `open`/`closed`，默认 `open`         | 状态           |
-| closed_reason | 可为空，枚举 `completed`/`duplicated`/`not_planned` | 关闭原因         |
-| closed_by     | 可为空，外键 `users(id)`                            | 关闭者（版主）      |
-| created_at    | 不为空                                           |              |
-| updated_at    | 不为空                                           |              |
-| closed_at     | 可为空                                           | 关闭时间         |
+分类是讨论的**唯一归类维度**，`format` 参与权限与语义判定。模块首次启用且本表为空时，后端自动创建 `slug = general`、`format = open` 的默认分类。
 
-### 标签 (issue_labels)
+| 列名          | 约束                                          | 描述/备注                                  |
+|-------------|---------------------------------------------|----------------------------------------|
+| id          | 主键                                          | 随机 UUID                                |
+| name        | NOT NULL，UNIQUE                             | 分类名称（如「使用提问」）                          |
+| slug        | NOT NULL，UNIQUE                             | 分类短名（小写字母 / 数字 / 连字符，如 `questions`）     |
+| description | 可为空                                         | 分类描述                                   |
+| format      | NOT NULL，枚举 `open`/`qa`/`announcement`，默认 `open` | 分类形态：普通 / 问答（支持答案）/ 公告（仅 `discussion.announce` 可发帖）；**创建后不可变更** |
+| color       | 可为空，默认 `#000000`                            | 展示色（十六进制）                              |
+| position    | NOT NULL，默认 0                               | 排序（列表按其升序）                             |
+| created_at  | 不为空                                         |                                        |
+| updated_at  | 不为空                                         |                                        |
 
-标签由系统角色 `Admin` 创建 / 删除，`Helper`（协管）可分配给议题。
+### 讨论 (discussions)
 
-| 列名         | 约束                 | 描述/备注        |
-|------------|--------------------|--------------|
-| id         | 主键                 | 随机 UUID      |
-| name       | NOT NULL，UNIQUE    | 标签名（如 `bug`） |
-| color      | 可为空，默认 `#000000`   | 标签颜色（十六进制）   |
-| created_by | 可为空，外键 `users(id)` | 创建者（管理）      |
-| created_at | 不为空                |              |
+`number` 为**系统级**自增编号（无仓库层级，故全局唯一），对用户展示为 `#42`；`id`（UUID）用于跨表引用。
 
-### 议题-标签关联 (issue_label_records)
+| 列名             | 约束                                                  | 描述/备注                                    |
+|----------------|-----------------------------------------------------|------------------------------------------|
+| id             | 主键                                                  | 随机 UUID                                  |
+| number         | NOT NULL，UNIQUE，自增                                   | 系统级讨论编号，**不复用**（删除后编号永久空缺）                 |
+| category_id    | NOT NULL，外键 `discussion_categories(id)`              | 所属分类                                     |
+| author_id      | NOT NULL，外键 `users(id)`                             | 发起者                                      |
+| title          | NOT NULL                                            | 标题（≤ 200 字符，不含换行）                        |
+| body           | 可为空                                                 | 正文（Markdown）                              |
+| state          | NOT NULL，枚举 `open`/`closed`，默认 `open`               | 状态（仅管理侧可改）                               |
+| state_reason   | 可为空，枚举 `resolved`/`duplicated`/`outdated`           | 关闭原因（`state = open` 时恒为空）                |
+| answer_comment_id | 可为空，外键 `discussion_comments(id)`                 | 答案（**至多一个**，仅 `format = qa` 的分类有意义）      |
+| pinned         | NOT NULL，默认 `false`                                 | 是否置顶（置顶不参与主列表排序）                          |
+| pinned_at      | 可为空                                                 | 置顶时间（置顶列表按其倒序；取消置顶时置空）                    |
+| locked         | NOT NULL，默认 `false`                                 | 是否锁定（除 `discussion.moderate` 外不可新增评论）      |
+| comment_count  | NOT NULL，默认 0                                       | 反规范化计数：未删除评论数                             |
+| participant_count | NOT NULL，默认 0                                    | 反规范计数：发起者 ∪ 评论者去重数（近似值，删除不回退）               |
+| deleted_at     | 可为空                                                 | 软删除时间（列表与检索一律过滤；编号不复用）                     |
+| version        | NOT NULL，默认 0                                       | 乐观锁版本（ETag / `If-Match`）                 |
+| created_at     | 不为空                                                 |                                          |
+| updated_at     | 不为空                                                 | 正文/标题/分类编辑时间（编辑不算活跃）                       |
+| last_activity_at | 不为空                                               | 最后活跃时间（新增评论、答案变更时更新）                        |
 
-| 列名       | 约束                       | 描述/备注 |
-|----------|--------------------------|-------|
-| issue_id | 主键，外键 `issues(id)`       | 议题    |
-| label_id | 主键，外键 `issue_labels(id)` | 标签    |
+> **答案的基数约束**由 `answer_comment_id` 单列承载，而不是在评论上加 `is_answer` 布尔：单列天然保证「至多一个答案」，且答案评论被删除时后端同步置空。
 
-> `(issue_id, label_id)` 复合主键。
+### 讨论评论 (discussion_comments)
 
-### 议题评论 (issue_comments)
+支持无限层级**存储**，但接口只返回**扁平**列表；`root_id` 为冗余字段，指向线程顶层评论，用于按线程拉取子树。
 
-| 列名         | 约束                  | 描述/备注   |
-|------------|---------------------|---------|
-| id         | 主键                  | 随机 UUID |
-| issue_id   | 不为空，外键 `issues(id)` | 所属议题    |
-| user_id    | 不为空，外键 `users(id)`  | 评论者     |
-| content    | 不为空                 | 评论内容    |
-| created_at | 不为空                 |         |
+| 列名           | 约束                                        | 描述/备注                                       |
+|--------------|-------------------------------------------|-------------------------------------------|
+| id           | 主键                                        | 随机 UUID                                     |
+| discussion_id | NOT NULL，外键 `discussions(id)`             | 所属讨论                                      |
+| author_id    | NOT NULL，外键 `users(id)`                   | 评论者                                       |
+| parent_id    | 可为空，外键 `discussion_comments(id)`         | 直接父评论；顶层评论为空                                |
+| root_id      | 可为空，外键 `discussion_comments(id)`         | 冗余：线程顶层评论（顶层评论自身为空）                        |
+| depth        | NOT NULL，默认 0                             | 层级深度（顶层 0）；受 `max_comment_depth` 约束（默认 5） |
+| body         | 可为空                                        | 正文（软删除时置空）                                |
+| deleted_at   | 可为空                                        | 软删除时间（有子回复时软删除以保持线程结构；无子回复时硬删除）            |
+| version      | NOT NULL，默认 0                             | 乐观锁版本（ETag / `If-Match`）                   |
+| created_at   | 不为空                                        |                                           |
+| updated_at   | 不为空                                        |                                           |
+
+> `references` 一致性：`parent_id` / `root_id` / `answer_comment_id` 均不得跨讨论引用（后端校验），否则线程树与答案归属会错乱。
 
 ## 封禁 (bans)
 
@@ -340,9 +357,9 @@ UUID 与名称全局唯一，名称可变。
 - `yggdrasil_textures(profile_id, texture_type)` UNIQUE；`profile_id` 索引。
 - `console_admins.user_id` UNIQUE。
 - `vote_answers(vote_id, user_id, option_id)` 唯一索引；`vote_id`、`user_id` 索引。
-- `issue_labels.name` UNIQUE。
-- `issue_label_records(issue_id, label_id)` 复合主键；`label_id` 索引。
-- `issue_comments(issue_id)` 索引。
+- `discussion_categories.name`、`discussion_categories.slug` 唯一索引。
+- `discussions.number` **UNIQUE**；`discussions(category_id, pinned, created_at, id)` 组合索引（列表游标翻页 + 置顶过滤）；`discussions(pinned, pinned_at)` 索引（置顶列表）；`discussions(author_id, created_at)` 索引。
+- `discussion_comments(discussion_id, created_at, id)` 组合索引（评论游标翻页）；`discussion_comments(root_id, created_at)` 索引；`discussion_comments(parent_id)`、`discussion_comments(author_id)` 索引。
 - `notifications(target_user_id)`、`announcements(published_at)` 索引。
 - `audit_logs(created_at)`、`console_audit_logs(created_at)` 索引。
 

@@ -2,6 +2,7 @@
 
 | HTTP状态码 |            error            | errorMessage（建议默认文案）              | 适用端点                                                                                                                      |
 |:-------:|:---------------------------:|:----------------------------------|---------------------------------------------------------------------------------------------------------------------------|
+| **400** |     `AnswerNotAllowed`      | 该分类不支持答案，仅问答分类可标记答案             | `PUT /discussion/discussions/{number}/answer`                                                                             |
 | **400** |   `CaptchaActionMismatch`   | 人机验证动作不匹配，请重新验证                   | 所有受人机验证保护的端点                                                                                                              |
 | **400** |      `CaptchaExpired`       | 人机验证已过期，请重新验证                     | 所有受人机验证保护的端点                                                                                                              |
 | **400** |      `CaptchaInvalid`       | 人机验证失败，请重试                        | 所有受人机验证保护的端点                                                                                                              |
@@ -30,6 +31,7 @@
 | **401** |       `Unauthorized`        | 请先登录                              | 所有需要 Cookie 身份验证的端点                                                                                                       |
 | **403** |      `CaptchaRequired`      | 本次操作需要人机验证，请完成挑战                  | `onDemand` 模式下触发的端点                                                                                                       |
 | **403** |    `CaptchaScoreTooLow`     | 人机验证评分不足，请重试                      | 评分型 provider 的端点（预留）                                                                                                      |
+| **403** |     `DiscussionLocked`      | 讨论已锁定，仅版主可继续回复                    | `POST /discussion/discussions/{number}/comments`                                                                           |
 | **403** |         `Forbidden`         | 无权执行此操作                           | 所有需要特定角色的端点（含管理后台入口）                                                                                                      |
 | **403** |    `InvalidOldPassword`     | 旧密码错误                             | `POST /user/change-password`                                                                                              |
 | **403** |        `LoginLocked`        | 登录失败次数过多，请稍后再试                    | `POST /user/login`                                                                                                        |
@@ -47,23 +49,31 @@
 | **404** |     `GroupNotAssigned`      | 该用户未分配此身份组                        | `DELETE /management/console/users/{userId}/groups/{groupId}`                                                              |
 | **404** |   `NotificationNotFound`    | 通知不存在或不属于当前用户                     | `PUT /user/notifications/{id}/read`                                                                                       |
 | **404** |       `VoteNotFound`        | 投票不存在                             | `GET/POST /votes/{voteId}`、`GET /votes/{voteId}/data`                                                                     |
-| **404** |       `IssueNotFound`       | 议题不存在或不可见                         | `GET/PATCH /issues/{issueId}`、`POST /issues/{issueId}/comments`                                                           |
-| **404** |       `LabelNotFound`       | 标签不存在                             | `DELETE /management/console/labels/{labelId}`                                                                             |
+| **404** |     `CategoryNotFound`      | 分类不存在                             | `POST /discussion/discussions`、`PATCH/DELETE /management/discussion/categories/{categoryId}`                               |
+| **404** |      `CommentNotFound`      | 评论不存在或不属于该讨论                      | `GET/PATCH/DELETE /discussion/discussions/{number}/comments/{commentId}`、`PUT /discussion/discussions/{number}/answer`    |
+| **404** |    `DiscussionNotFound`     | 讨论不存在或已删除                         | `GET/PATCH/DELETE /discussion/discussions/{number}`、`.../comments`、`.../answer`、`/management/discussion/discussions/*`   |
+| **404** |    `DiscussionDisabled`     | 讨论区模块未开启                          | 全部 `/discussion/*`、`/management/discussion/*`（模块开关见 `discussion.toml`）                                                     |
 | **404** |   `AnnouncementNotFound`   | 公告不存在                             | `DELETE /management/console/announcements/{id}`                                                                           |
 | **404** |      `PrefixNotFound`       | 前缀预设不存在                           | `DELETE /management/console/prefixes/{prefixId}`、`POST /management/users/{userId}/prefixes`                                |
 | **404** |   `PrefixNotGranted`       | 该用户未持有此前缀                         | `DELETE /management/users/{userId}/prefixes/{prefixId}`、`PUT /user/me/prefix`                                               |
 | **404** |        `BanNotFound`        | 未找到该用户的封禁记录                       | `GET/DELETE /management/bans/{userId}`                                                                                    |
 | **409** |     `BanAlreadyExists`      | 该用户已有生效中的封禁记录                     | `POST /management/bans`                                                                                                   |
+| **409** |      `CategoryInUse`        | 该分类下仍有讨论，请先迁移再删除                   | `DELETE /management/discussion/categories/{categoryId}`                                                                   |
+| **409** |     `CategoryNameTaken`     | 分类名称已被占用                          | `POST/PATCH /management/discussion/categories`                                                                            |
+| **409** |     `CategorySlugTaken`     | 分类短名已被占用                          | `POST/PATCH /management/discussion/categories`                                                                            |
+| **409** |     `DiscussionClosed`      | 讨论已关闭，不可执行此操作                     | `PUT /discussion/discussions/{number}/answer`（`allow_answer_when_closed = false` 时）、`POST .../comments`（`allow_comment_when_closed = false` 时） |
+| **409** |  `IdempotencyKeyReused`    | 幂等键已用于不同请求，请更换幂等键                  | `POST /discussion/discussions`、`POST .../comments`（可选阶段）                                                                 |
+| **409** |    `PinLimitExceeded`      | 置顶讨论已达上限                          | `PUT /management/discussion/discussions/{number}/pin`                                                                     |
 | **409** |     `ProfileNameTaken`      | 角色名称已被占用                          | `PATCH /management/yggdrasil/profiles/{profileId}`、`PATCH /yggdrasil/profiles/{id}`                                        |
 | **409** |       `TextureInUse`        | 材质仍被角色引用，不可删除                     | `DELETE /management/yggdrasil/textures/{hash}`                                                                            |
 | **409** |      `GroupNameTaken`       | 身份组名称已被占用                         | `POST /management/console/identity-groups`、`PATCH /management/console/identity-groups/{groupId}`                          |
 | **409** |   `GroupAlreadyAssigned`    | 该用户已分配此身份组                        | `POST /management/console/users/{userId}/groups`                                                                          |
-| **409** |      `LabelNameTaken`       | 标签名称已被占用                          | `POST /management/console/labels`                                                                                         |
 | **409** |        `PrefixTaken`        | 前缀值已在预设中                          | `POST /management/console/prefixes`                                                                                       |
 | **409** |  `EmailAlreadyRegistered`   | 该邮箱已被注册                           | `POST /user/register`、`POST /email/code/register`、`PUT /user/email`                                                       |
 | **409** |    `UsernameTaken`          | 该用户名已被占用                          | `POST /user/register`                                                                                                     |
 | **409** |   `PrefixAlreadyGranted`   | 该用户已持有此前缀                         | `POST /management/users/{userId}/prefixes`                                                                                |
 | **409** |   `ProviderAlreadyBound`    | 该账号已绑定其他用户                        | `GET /user/oidc/{providerId}/callback`（bind 场景）                                                                           |
+| **412** |   `PreconditionFailed`     | 资源版本已变更，请刷新后重试                    | `PATCH /discussion/discussions/{number}`、`PATCH .../comments/{commentId}`（`If-Match` 不匹配）                                 |
 | **429** |   `EmailCodeRateLimited`    | 验证码发送过于频繁，请稍后再试                   | `POST /email/code/*`                                                                                                      |
 | **429** |        `RateLimited`        | 操作过于频繁，请稍后再试                      | 所有端点（通用限流）                                                                                                                |
 | **500** |       `InternalError`       | 服务器内部错误，请稍后重试                     | 所有端点                                                                                                                      |

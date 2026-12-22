@@ -50,6 +50,14 @@
 | `ratelimit:{维度}:{标识}` | 请求计数 | 按限速窗口 | 限流计数，维度如 `ip`、`userId`、`email`、`ip+email` 等 |
 | `login_attempts:{userId}` | 登录失败次数 | 锁定期（如 15 分钟） | **账号级**登录失败计数，用于 `LoginLocked`；登录成功后或解锁时清零。阈值与其配套配置见 [速率限制](ratelimit.md#账号登录失败锁定loginlocked)。 |
 
+## 讨论区幂等键
+
+| 键 | 内容 | TTL | 说明 |
+|----|-----|-----|------|
+| `discussion_idem:{userId}:{key}` | `{ 状态码, 响应体 }` | 如 86400s | 可选阶段（P2）：讨论 / 评论创建的 `Idempotency-Key` 幂等缓存，重复请求直接重放首次响应；同 key 但请求体不同返回 `409 IdempotencyKeyReused` |
+
+> 仅讨论区模块开启时使用，见 [讨论区 · 幂等性](endpoints/discussion/index.md#幂等性)。
+
 ## 其他
 
 如有临时生成的随机数、一次性凭据等，可复用 `cache:` 通用前缀；超期自动清除。

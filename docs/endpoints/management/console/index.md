@@ -30,7 +30,6 @@
 | identity-groups 增删改 / 分配移除   | `super_admin`   |
 | notifications（发站内通知）         | `admin`（任意级别）   |
 | announcements 发 / 查 / 删         | `super_admin`   |
-| labels（标签建/删，系统角色 Admin）     | `admin`（任意级别）   |
 | prefixes（前缀预设建/删）            | `super_admin`   |
 | reload（配置热重载）                | `super_admin`   |
 | audit-logs（后台审计）             | `admin`（任意级别）   |
@@ -51,7 +50,6 @@
   - [POST /management/console/announcements](#post-managementconsoleannouncements)
   - [GET /management/console/announcements](#get-managementconsoleannouncements)
   - [DELETE /management/console/announcements/{id}](#delete-managementconsoleannouncementsid)
-- [标签管理](#标签管理)
 - [前缀管理](#前缀管理)
 - [配置热重载](#配置热重载)
   - [POST /management/console/reload](#post-managementconsolereload)
@@ -385,53 +383,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 **备注**：不存在返回 `404`，`error` 为 `AnnouncementNotFound`。
 
----
-## 标签管理
-
-Issue 标签的创建 / 删除由系统角色 `Admin` 完成；分配标签给议题及打开 / 关闭议题见 [/management](../EP-issues.md)。
-
-### GET /management/console/labels
-
-标签列表。
-
-**权限**：后台级别 `admin`（含 `super_admin`）。
-
-**响应**：`200`：
-
-```json5
-{
-  "labels": [ { "id": "l_01H...", "name": "bug", "color": "#dd3a0a" } ]
-}
-```
-
-### POST /management/console/labels
-
-创建标签。
-
-**权限**：系统角色 `Admin`。
-
-**请求**：
-
-```json5
-{
-  "name": "bug", // 唯一
-  "color": "#dd3a0a" // 可选，默认 #000000
-}
-```
-
-**响应**：`201`，返回标签对象。
-
-**备注**：名称已存在返回 `409`，`error` 为 `LabelNameTaken`。
-
-### DELETE /management/console/labels/{labelId}
-
-删除标签（并解除其与所有议题的关联）。
-
-**权限**：系统角色 `Admin`。
-
-**响应**：`204`。
-
-**备注**：不存在返回 `404`，`error` 为 `LabelNotFound`。
+> 讨论区（Discussion）的分类维护**不在**后台 console，而在主站管理侧的 [/management/discussion](../../discussion/EP-management.md#分类管理)（`management.discussion` 节点，默认 `Moderator`）。
 
 ---
 
@@ -489,7 +441,7 @@ Issue 标签的创建 / 删除由系统角色 `Admin` 完成；分配标签给�
 
 ### POST /management/console/reload
 
-热重载全部配置文件（含身份组权限节点、权限节点表、限速、OIDC 等）。
+热重载全部配置文件（含身份组权限节点、权限节点表、限速、OIDC、讨论区开关等）。
 
 **权限**：后台级别 `super_admin`。
 
@@ -499,7 +451,7 @@ Issue 标签的创建 / 删除由系统角色 `Admin` 完成；分配标签给�
 
 ```json5
 {
-  "reloaded": ["permissions.toml", "rate-limit.toml", "OIDC.toml", "identity.toml"],
+  "reloaded": ["permissions.toml", "rate-limit.toml", "OIDC.toml", "identity.toml", "discussion.toml"],
   "reloadedAt": "2026-08-08T10:30:00Z"
 }
 ```

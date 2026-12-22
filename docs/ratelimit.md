@@ -25,6 +25,23 @@
 
 其他需要 `accessToken` 认证的，`10/1`（每个 accessToken）。
 
+## 讨论区模块
+
+仅在讨论区模块开启（`config/discussion.toml` 的 `enabled = true`）时生效；模块关闭时端点为 `404 DiscussionDisabled`，不进入限速。数值均可在 `rate-limit.toml` 配置。
+
+| 端点 | 限速策略 |
+|---|---|
+| `POST /discussion/discussions`（发帖） | `1/60` 且 `20/3600`（每个用户ID） |
+| `POST /discussion/discussions/{number}/comments`（评论） | `5/60` 且 `100/3600`（每个用户ID） |
+| `PATCH /discussion/discussions/{number}`、`PATCH .../comments/{commentId}`（编辑） | `10/60`（每个用户ID） |
+| `PUT` / `DELETE /discussion/discussions/{number}/answer`（标记 / 取消答案） | `10/60`（每个用户ID） |
+| `GET /discussion/search`（可选阶段） | `10/1` 且 `500/3600`（每个用户ID），且 `30/1`（每个 IP） |
+| `/management/discussion/*`（管理侧写操作） | `10/60`（每个用户ID） |
+| 其余 `GET /discussion/*` | 沿 [全局需 Cookie 认证的端点](#全局需-cookie-认证的端点)：`25/1`（每个用户ID）且 `50/1`（每个 IP） |
+
+- 讨论区端点一律需要 Cookie 认证，因此「用户ID + IP」双重维度照常同时生效。
+- 超限返回 `429 RateLimited`。发帖 / 评论亦可叠加人机验证（`discussion.toml` 的 `captcha_on_create`）。
+
 ## 账号登录失败锁定（LoginLocked）
 
 针对**单个账号**的登录失败计数（缓存键 `login_attempts:{userId}`，见 [缓存](cache.md)），独立于 IP 维度限流生效：
