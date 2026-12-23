@@ -479,7 +479,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 ### POST /management/console/reload
 
-热重载全部配置文件（含身份组权限节点、权限节点表、限速、OIDC、投票与讨论区模块开关等）。
+热重载全部配置文件（含身份组权限节点、权限节点表、限速、OIDC、投票 / 讨论区 / 反馈模块开关等）。
 
 **权限**：后台级别 `super_admin`。
 
@@ -489,7 +489,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 ```json5
 {
-  "reloaded": ["permissions.toml", "rate-limit.toml", "OIDC.toml", "identity.toml", "discussion.toml", "votes.toml"],
+  "reloaded": ["permissions.toml", "rate-limit.toml", "OIDC.toml", "identity.toml", "discussion.toml", "votes.toml", "feedback.toml"],
   "reloadedAt": "2026-08-08T10:30:00Z"
 }
 ```

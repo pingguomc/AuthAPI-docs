@@ -68,6 +68,21 @@
 - 超限返回 `429 RateLimited`。发帖 / 评论亦可叠加人机验证（`discussion.toml` 的 `captcha_on_create`，动作标识见 [人机验证](endpoints/EP-captcha.md#受保护的动作)）。
 - SSE 端点 `GET /discussion/discussions/{number}/events` 为**预留可选阶段**（未实现时路由不注册）：启用后按「每用户至多 1 条并发连接、建连 `5/60`（每用户ID）」计，心跳与事件推送不计入限速。
 
+## 反馈模块
+
+仅在反馈模块开启（`config/feedback.toml` 的 `enabled = true`）时生效；模块关闭时端点为 `404 FeedbackDisabled`，不进入限速。数值均可在 `rate-limit.toml` 配置。
+
+| 端点 | 限速策略 |
+|---|---|
+| `POST /feedback`（提交反馈） | `2/60` 且 `20/3600`（每个用户ID） |
+| `POST /feedback/{number}/comments`（评论） | `5/60` 且 `100/3600`（每个用户ID） |
+| `PATCH /feedback/{number}`、`PATCH .../comments/{commentId}`（编辑） | `10/60`（每个用户ID） |
+| `PATCH /feedback/{number}/state`（关闭 / 重开） | `20/60`（每个用户ID） |
+| 其余 `GET /feedback/*` | 沿 [全局需 Cookie 认证的端点](#全局需-cookie-认证的端点)：`25/1`（每个用户ID）且 `50/1`（每个 IP） |
+
+- 反馈端点一律需要 Cookie 认证，因此「用户ID + IP」双重维度照常同时生效。
+- 超限返回 `429 RateLimited`。提交反馈亦可叠加人机验证（`feedback.toml` 的 `captcha_on_create`，动作标识 `feedback-create`，见 [人机验证](endpoints/EP-captcha.md#受保护的动作)）。
+
 ## 账号登录失败锁定（LoginLocked）
 
 针对**单个账号**的登录失败计数（缓存键 `login_attempts:{userId}`，见 [缓存](cache.md)），独立于 IP 维度限流生效：

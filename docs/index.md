@@ -29,6 +29,12 @@
 - [discussion 管理侧端点](endpoints/discussion/EP-management.md)
 - [discussion 检索端点（可选阶段）](endpoints/discussion/EP-search.md)
 
+### 反馈模块（`endpoints/feedback/`，可独立开关）
+
+- [反馈模块总览（含模块开关配置、权限与状态机）](endpoints/feedback/index.md)
+- [feedback 反馈本体端点（提交 / 列表 / 详情 / 关闭与重开）](endpoints/feedback/EP-feedback.md)
+- [feedback 评论端点](endpoints/feedback/EP-comments.md)
+
 ### management 端点（`endpoints/management/`）
 
 - [management 端点](endpoints/management/index.md)
@@ -153,7 +159,8 @@ Http 状态码按通用约定返回。
     "oidcEnabled": true, //当前是否开启 OIDC （若开启，前端再访问/user/oidc/providers）
     "captchaEnabled": true, //当前是否开启人机验证 （若开启，前端再访问/captcha/config）
     "votesEnabled": true, //当前是否开启投票模块（可独立开关，见 endpoints/votes/index.md；关闭时 /votes/* 全部返回 404 VotesDisabled）
-    "discussionEnabled": true //当前是否开启讨论区模块（可独立开关，见 endpoints/discussion/index.md；关闭时 /discussion/* 全部返回 404 DiscussionDisabled）
+    "discussionEnabled": true, //当前是否开启讨论区模块（可独立开关，见 endpoints/discussion/index.md；关闭时 /discussion/* 全部返回 404 DiscussionDisabled）
+    "feedbackEnabled": true //当前是否开启反馈模块（可独立开关，见 endpoints/feedback/index.md；关闭时 /feedback/* 全部返回 404 FeedbackDisabled）
   },
   "motd": "Message of the Day"
 }

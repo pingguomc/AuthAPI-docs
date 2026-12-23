@@ -63,7 +63,10 @@
 | `vote.results_view`          | GET /management/votes/polls/{pollId}/results（**敏感数据访问**） |
 | `vote.ballots_view`          | GET /management/votes/polls/{pollId}/ballots（**敏感数据访问**） |
 | `vote.results_export`        | GET /management/votes/polls/{pollId}/results/export（**敏感数据导出**） |
+| `feedback.state_change`      | PATCH /feedback/{number}/state（关闭 `resolved`/`not_planned` 或重新打开，需 `feedback.manage`） |
+| `feedback.delete`            | DELETE /feedback/{number}（使用 `feedback.manage` 删除**他人**反馈时） |
+| `feedback.comment_delete`    | DELETE /feedback/{number}/comments/{commentId}（使用 `feedback.manage` 删除**他人**评论时） |
 
-> 投票模块的统计与选票明细属敏感数据：其查询同样计入审计（`payload` 记 `pollId` 与查询参数），见 [投票模块 · 权限与审计](../votes/EP-management.md#权限与审计)。投票模块与讨论区均为可独立开关的模块，模块关闭时上述动作不会产生（端点以 `404 VotesDisabled` / `404 DiscussionDisabled` 返回）。
+> 投票模块的统计与选票明细属敏感数据：其查询同样计入审计（`payload` 记 `pollId` 与查询参数），见 [投票模块 · 权限与审计](../votes/EP-management.md#权限与审计)。投票模块、讨论区与反馈模块均为可独立开关的模块，模块关闭时上述动作不会产生（端点以 `404 VotesDisabled` / `404 DiscussionDisabled` / `404 FeedbackDisabled` 返回）。反馈模块的普通用户提交 / 评论 / 编辑自己的内容不记审计（非节点操作），只有经 `feedback.view_all` / `feedback.manage` 触达他人内容或改变状态的才记。
 
 后台操作的审计见 [后台审计日志](console/index.md#get-managementconsoleaudit-logs)。

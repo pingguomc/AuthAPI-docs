@@ -57,6 +57,9 @@
 | **404** |      `CommentNotFound`      | 评论不存在或不属于该讨论                      | `GET/PATCH/DELETE /discussion/discussions/{number}/comments/{commentId}`、`PUT /discussion/discussions/{number}/answer`    |
 | **404** |    `DiscussionNotFound`     | 讨论不存在或已删除                         | `GET/PATCH/DELETE /discussion/discussions/{number}`、`.../comments`、`.../answer`、`/management/discussion/discussions/*`   |
 | **404** |    `DiscussionDisabled`     | 讨论区模块未开启                          | 全部 `/discussion/*`、`/management/discussion/*`（模块开关见 `discussion.toml`）                                                     |
+| **404** |      `FeedbackDisabled`     | 反馈模块未开启                          | 全部 `/feedback/*`（模块开关见 `feedback.toml`）                                                                                      |
+| **404** |      `FeedbackNotFound`     | 反馈不存在或不可见                         | `GET/PATCH/DELETE /feedback/{number}`、`.../state`、`.../comments`                                                          |
+| **404** |  `FeedbackCommentNotFound`  | 评论不存在或不属于该反馈                      | `PATCH/DELETE /feedback/{number}/comments/{commentId}`                                                                   |
 | **404** |   `AnnouncementNotFound`   | 公告不存在                             | `DELETE /management/console/announcements/{id}`                                                                           |
 | **404** |      `PrefixNotFound`       | 前缀预设不存在                           | `DELETE /management/console/prefixes/{prefixId}`、`POST /management/users/{userId}/prefixes`                                |
 | **404** |   `PrefixNotGranted`       | 该用户未持有此前缀                         | `DELETE /management/users/{userId}/prefixes/{prefixId}`、`PUT /user/me/prefix`                                               |
@@ -66,6 +69,7 @@
 | **409** |     `CategoryNameTaken`     | 分类名称已被占用                          | `POST/PATCH /management/discussion/categories`                                                                            |
 | **409** |     `CategorySlugTaken`     | 分类短名已被占用                          | `POST/PATCH /management/discussion/categories`                                                                            |
 | **409** |     `DiscussionClosed`      | 讨论已关闭，不可执行此操作                     | `PUT /discussion/discussions/{number}/answer`（`allow_answer_when_closed = false` 时）、`POST .../comments`（`allow_comment_when_closed = false` 时） |
+| **409** |      `FeedbackClosed`       | 反馈已关闭，不可评论                        | `POST /feedback/{number}/comments`（`allow_comment_when_closed = false` 时）                                                  |
 | **409** |  `IdempotencyKeyReused`    | 幂等键已用于不同请求，请更换幂等键                  | `POST /discussion/discussions`、`POST .../comments`（可选阶段）                                                                 |
 | **409** |    `PinLimitExceeded`      | 置顶讨论已达上限                          | `PUT /management/discussion/discussions/{number}/pin`                                                                     |
 | **409** |   `OptionCountInvalid`     | 选项数量不合法（少于 2 或多于上限）               | `POST/PATCH/DELETE /management/votes/polls/{pollId}/options`                                                              |

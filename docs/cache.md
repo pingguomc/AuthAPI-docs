@@ -84,6 +84,14 @@
 
 > 仅讨论区模块开启时使用，见 [讨论区 · 幂等性](endpoints/discussion/index.md#幂等性)。
 
+## 反馈模块幂等键
+
+| 键 | 内容 | TTL | 说明 |
+|----|-----|-----|------|
+| `feedback_idem:{action}:{userId}:{key}` | `{ method, route, requestHash, status, headers, body }` | 如 86400s | 可选阶段（P2，同讨论区方案）：`POST /feedback`（`action = create`）与 `POST /feedback/{number}/comments`（`action = comment`）的 `Idempotency-Key` 幂等缓存；同 key 不同请求体返回 `409 IdempotencyKeyReused`；`SETNX` 抢占 |
+
+> 仅反馈模块开启时使用，见 [反馈模块 · 幂等性](endpoints/feedback/index.md#幂等性)。
+
 ## 其他
 
 如有临时生成的随机数、一次性凭据等，可复用 `cache:` 通用前缀；超期自动清除。

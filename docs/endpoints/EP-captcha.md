@@ -42,7 +42,8 @@
     "email-code-register": { "enabled": true,  "mode": "always" },
     "email-code-login": { "enabled": true,  "mode": "always" },
     "discussion-create": { "enabled": false, "mode": "onDemand" },   // 讨论区发帖（由 discussion.toml 的 captcha_on_create 映射）
-    "discussion-comment": { "enabled": false, "mode": "onDemand" }   // 讨论区评论（同上）
+    "discussion-comment": { "enabled": false, "mode": "onDemand" },  // 讨论区评论（同上）
+    "feedback-create": { "enabled": false, "mode": "always" }        // 提交反馈（由 feedback.toml 的 captcha_on_create 映射）
   }
 }
 ```
@@ -114,11 +115,13 @@ X-Captcha-Config-Version: 42
 |    `email-code-login` | [POST /email/code/login](EP-email.md#post-emailcodelogin-人机验证)       |
 |    `discussion-create` | [POST /discussion/discussions](discussion/EP-discussions.md#post-discussiondiscussions) |
 |   `discussion-comment` | [POST /discussion/discussions/{number}/comments](discussion/EP-comments.md#post-discussiondiscussionsnumbercomments) |
+|     `feedback-create` | [POST /feedback](feedback/EP-feedback.md#post-feedback) |
 
 **备注**:
 * `/email/code/*` 是最需要保护的一组端点（邮件轰炸），建议始终开启。
 * OIDC 相关端点为 302 重定向流程，不适用人机验证。
 * 讨论区两个动作由 [discussion.toml](discussion/index.md#模块配置) 的 `captcha_on_create` 映射：为 `true` 时这两个动作 `enabled = true`，`false` 时 `enabled = false`；讨论区模块关闭时动作恒为关闭。
+* `feedback-create` 动作由 [feedback.toml](feedback/index.md#模块配置) 的 `captcha_on_create` 映射（`feedback-create.enabled` 同值），反馈模块关闭时动作恒为关闭。
 * 投票模块（`/votes`）**不使用**人机验证（投票受"一人一票 + 限速"约束，见 [投票模块](votes/index.md)）。
 
 ## 开关约定

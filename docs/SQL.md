@@ -231,6 +231,47 @@
 >
 > **外键语义**（与 `CASCADE` 的全局默认不同，逐列定义）：`discussion_comments.discussion_id` → `CASCADE`（评论从属于讨论）；`discussion_comments.parent_id` / `root_id` → `SET NULL`；`discussions.answer_comment_id` → **`SET NULL`**（若误配 `CASCADE`，删除答案评论会连带删除整条讨论）；`discussions.category_id` → `RESTRICT`（分类删除必须经显式迁移，见 [管理侧删除分类](endpoints/discussion/EP-management.md#delete-managementdiscussioncategoriescategoryid)）。
 
+## 反馈（Feedback）
+
+站内反馈表单，是**可独立开关的后端模块**（`config/feedback.toml` 的 `enabled`，见 [反馈模块总览](endpoints/feedback/index.md)）。一条反馈 = **标题 + 内容**，系统级自增编号；**默认只有作者本人可见**，持有 `feedback.view_all` 者可查看他人反馈并评论，持有 `feedback.manage` 者可关闭（`resolved` / `not_planned`）或重新打开。关闭模块仅使端点不可用，**不删除**下列表与既有数据。
+
+### 反馈 (feedbacks)
+
+| 列名           | 约束                                                  | 描述/备注                                    |
+|--------------|-----------------------------------------------------|------------------------------------------|
+| id           | 主键                                                  | 随机 UUID                                  |
+| number       | NOT NULL，UNIQUE，自增                                   | 系统级反馈编号，**不复用**（删除后编号永久空缺）                 |
+| author_id    | NOT NULL，外键 `users(id)`                             | 提交者                                      |
+| title        | NOT NULL                                            | 标题（≤ 200 字符，不含换行 / 控制字符）                 |
+| content      | NOT NULL                                            | 内容（≤ 10000 字符，必填；纯文本，不接受 HTML）            |
+| state        | NOT NULL，枚举 `open`/`closed`，默认 `open`               | 状态（仅 `feedback.manage` 可改）                  |
+| close_reason | 可为空，枚举 `resolved`/`not_planned`                     | 关闭原因（`state = open` 时恒为空）                 |
+| closed_by    | 可为空，外键 `users(id)`                                 | 关闭者（重新打开时置空）                              |
+| closed_at    | 可为空                                                 | 关闭时间（重新打开时置空）                              |
+| comment_count | NOT NULL，默认 0                                      | 反规范化计数：未删除评论数                             |
+| deleted_at   | 可为空                                                 | 软删除时间（删除后对任何视角不可见；编号不复用）                  |
+| version      | NOT NULL，默认 0                                       | 乐观锁版本（ETag / `If-Match`）                 |
+| created_at   | 不为空                                                 |                                          |
+| updated_at   | 不为空                                                 | 标题 / 内容编辑或评论追加时间                          |
+
+> **可见性不落列**：没有 `visibility` 字段——可见性 = 「当前用户是 `author_id`」或「持有 `feedback.view_all` / `feedback.manage`」。查询时即按此过滤。
+
+### 反馈评论 (feedback_comments)
+
+扁平结构（无 `parent_id` / 根字段），按时间先后排列。
+
+| 列名          | 约束                             | 描述/备注                     |
+|-------------|--------------------------------|---------------------------|
+| id          | 主键                             | 随机 UUID                   |
+| feedback_id | NOT NULL，外键 `feedbacks(id)`，**ON DELETE CASCADE** | 所属反馈                      |
+| author_id   | NOT NULL，外键 `users(id)`         | 评论者                       |
+| content     | NOT NULL                       | 评论正文（≤ 5000 字符）           |
+| version     | NOT NULL，默认 0                   | 乐观锁版本（ETag / `If-Match`）     |
+| created_at  | 不为空                            |                           |
+| updated_at  | 不为空                            |                           |
+
+> 评论删除为**物理删除**（扁平无嵌套、无引用结构需要保留）；反馈删除为软删除，期间评论不逐条标记，整体不可见。
+
 ## 封禁 (bans)
 
 简化设计：一个用户同一时刻至多一条记录。
@@ -396,7 +437,8 @@ UUID 与名称全局唯一，名称可变。
 - `discussion_categories.name`、`discussion_categories.slug` 唯一索引。
 - `discussions.number` **UNIQUE**；`discussions(category_id, pinned, created_at, id)` 组合索引（列表按创建时间游标翻页）；`discussions(category_id, pinned, updated_at, id)` 组合索引（`sort=updated`）；`discussions(category_id, pinned, comment_count, id)` 组合索引（`sort=comments`）；`discussions(pinned, pinned_at)` 索引（置顶列表）；`discussions(author_id, created_at)` 索引。
 - `discussion_comments(discussion_id, created_at, id)` 组合索引（评论游标翻页）；`discussion_comments(root_id, created_at)` 索引；`discussion_comments(parent_id)`、`discussion_comments(author_id)` 索引。
+- `feedbacks.number` **UNIQUE**；`feedbacks(author_id, number)` 索引（`scope=mine` 数字排序）；`feedbacks(state, number)` 索引（`scope=all` 按状态过滤 + 数字排序）；`feedback_comments(feedback_id, created_at, id)` 索引（评论分页）。
 - `notifications(target_user_id)`、`announcements(published_at)` 索引。
 - `audit_logs(created_at)`、`console_audit_logs(created_at)` 索引。
 
-> **外键删除语义按关系挑选，不一律 `CASCADE`**：真正从属（评论 → 讨论、材质 → 角色、选项 → 题目、选票选择 → 选票）用 `CASCADE`；可选引用的指针（`discussions.answer_comment_id`、`discussion_comments.parent_id` / `root_id`）用 `SET NULL`；不可隐式消失的归属（`discussions.category_id`）用 `RESTRICT` 并要求显式迁移。审计日志表不参与级联删除（保留历史）。逐列的约定见各表小节。
+> **外键删除语义按关系挑选，不一律 `CASCADE`**：真正从属（评论 → 讨论、反馈评论 → 反馈、材质 → 角色、选项 → 题目、选票选择 → 选票）用 `CASCADE`；可选引用的指针（`discussions.answer_comment_id`、`discussion_comments.parent_id` / `root_id`）用 `SET NULL`；不可隐式消失的归属（`discussions.category_id`）用 `RESTRICT` 并要求显式迁移。审计日志表不参与级联删除（保留历史）。逐列的约定见各表小节。
