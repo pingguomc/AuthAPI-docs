@@ -48,7 +48,7 @@
 * serverId
 * accessToken
 * 发送该请求的客户端 IP
-* 实现时请注意：以上信息应记录在缓存中（可以是 Redis 数据库），且应该设置过期时间（如 30 秒）。 介于 `serverId` 的随机性，可以将其作为主键。
+* 实现时请注意：以上信息应记录在缓存中（键 `ygg_join:{serverId}`，见 [缓存](../../cache.md#yggdrasil-join-会话)），且应该设置过期时间（如 30 秒）。介于 `serverId` 的随机性，可以将其作为主键；同一 `serverId` 重复 join 以后写覆盖为准。
 
 若操作成功，服务端应返回 HTTP 状态 `204 No Content`。
 

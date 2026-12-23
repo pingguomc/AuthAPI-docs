@@ -21,9 +21,34 @@
 
 `/yggdrasil/api/profiles/minecraft` 则 `5/1`（每个 IP）。
 
-`PATCH /yggdrasil/profiles/{id}`（角色改名）则 `1/31536000`（每个 profileId，默认一年最多改一次）。
+`PATCH /yggdrasil/profiles/{id}`（角色改名）则 `1/31536000`（每个 profileId，默认一年最多改一次）；**管理员改名**（`PATCH /management/yggdrasil/profiles/{profileId}`）不受此限。
 
 其他需要 `accessToken` 认证的，`10/1`（每个 accessToken）。
+
+**例外与豁免（不纳入上面的通用规则）**：
+
+| 端点 | 策略 | 说明 |
+|---|---|---|
+| `GET /yggdrasil/textures/{hash}`、`GET /yggdrasil/textures/{hash}` 的材质文件下载 | `60/1`（每个 IP），并建议由 CDN / 前置缓存承接 | 内容寻址、不可变，客户端批量拉取皮肤，按全局 `25/1` 会被误伤 |
+| `/yggdrasil/sessionserver/session/minecraft/hasJoined`、`/join` | `30/1`（每个 IP） | 由**游戏服务器**调用（非终端用户），每名玩家进服一次；可用配置按来源 IP 白名单豁免 |
+| `GET /yggdrasil/`、`GET /yggdrasil/api/metadata` 等元数据端点 | 沿全局只读规则 `25/1`（每个 IP） | 客户端启动时各调一次 |
+
+**启动器会话登录失败锁定**：与主站账号级锁定同构（缓存键 `login_attempts:{authRecordId}`，见 [缓存](cache.md#限流计数)）：连续失败 `5` 次 / `15` 分钟则锁定该会话 `15` 分钟，锁定期内 `authenticate` 返回 `403`、Yggdrasil 规范错误体 `ForbiddenOperationException`（`errorMessage` 提示稍后重试）；阈值与锁定期可在 `rate-limit.toml` 配置。
+
+## 投票模块
+
+仅在投票模块开启（`config/votes.toml` 的 `enabled = true`）时生效；模块关闭时端点为 `404 VotesDisabled`，不进入限速。数值均可在 `rate-limit.toml` 配置。
+
+| 端点 | 限速策略 |
+|---|---|
+| `GET /votes/stream`（SSE 建连） | `5/60`（每个用户ID），且并发连接 ≤ `stream_max_connections_per_user`（默认 3，超出返回 `503 StreamConnectionLimitExceeded`） |
+| `PUT` / `DELETE /votes/polls/{pollId}/ballot`（投票 / 改票 / 撤票） | `10/60`（每个用户ID） |
+| `GET /votes/polls`、`GET /votes/polls/{pollId}`、`GET .../ballot` | 沿 [全局需 Cookie 认证的端点](#全局需-cookie-认证的端点)：`25/1`（每个用户ID）且 `50/1`（每个 IP） |
+| `/management/votes/*`（建题、改题、发布、截止、选项维护） | `10/60`（每个用户ID） |
+| `GET /management/votes/polls/{pollId}/results`、`.../ballots`、`.../results/export`（统计查询） | `10/60`（每个用户ID） |
+
+- SSE 建连只计 1 次请求；连接存续期间的心跳与事件推送**不**计入限速。
+- SSE 通道未启用（`stream_enabled = false`）时，前端回落轮询（间隔约定见 [轮询回落约定](endpoints/votes/EP-polls.md#轮询回落约定)），轮询按上面的读端点数计。
 
 ## 讨论区模块
 
@@ -40,7 +65,8 @@
 | 其余 `GET /discussion/*` | 沿 [全局需 Cookie 认证的端点](#全局需-cookie-认证的端点)：`25/1`（每个用户ID）且 `50/1`（每个 IP） |
 
 - 讨论区端点一律需要 Cookie 认证，因此「用户ID + IP」双重维度照常同时生效。
-- 超限返回 `429 RateLimited`。发帖 / 评论亦可叠加人机验证（`discussion.toml` 的 `captcha_on_create`）。
+- 超限返回 `429 RateLimited`。发帖 / 评论亦可叠加人机验证（`discussion.toml` 的 `captcha_on_create`，动作标识见 [人机验证](endpoints/EP-captcha.md#受保护的动作)）。
+- SSE 端点 `GET /discussion/discussions/{number}/events` 为**预留可选阶段**（未实现时路由不注册）：启用后按「每用户至多 1 条并发连接、建连 `5/60`（每用户ID）」计，心跳与事件推送不计入限速。
 
 ## 账号登录失败锁定（LoginLocked）
 

@@ -53,8 +53,8 @@
       "email": "user@example.com",
       "role": "user", // 系统角色（非空）
       "currentPrefixId": "p_01H...", // 当前佩戴前缀（可空）
-      "prefixes": ["[VIP]", "[MOD]"], // 持有前缀取值列表（可为空）
-      "groups": ["groupA", "groupB"], // 所属身份组名（可为空）
+      "prefixValues": ["[VIP]", "[MOD]"], // 持有前缀的取值列表（可为空；详情里为对象数组，故列表用 *Values 命名区分）
+      "groupNames": ["groupA", "groupB"], // 所属身份组名（可为空；详情里为对象数组，命名同此规则）
       "status": "active",
       "bannedUntil": null,
       "lastLoginAt": "2026-08-08T10:30:00Z",
@@ -105,6 +105,10 @@
 }
 ```
 
-**后端处理**：读取用户基本信息、所属身份组、封禁状态（即时计算）。
+**后端处理**：读取用户基本信息、所属身份组、封禁状态（即时计算）。写主站审计：访问含 IP / OIDC 绑定的详情计入 `user.detail_view`（敏感字段访问留痕）。
 
-**备注**：用户不存在返回 `404`，`error` 为 `UserNotFound`。
+**备注**：
+
+- 用户不存在返回 `404`，`error` 为 `UserNotFound`。
+- **敏感字段分级**：`lastLoginIp` / `registerIp` 属个人信息——默认对 `moderator` 掩码（形如 `203.0.113.*`），完整值仅系统角色 `admin`（或配置 `expose_full_ip_to` 指定角色）可见；`oidcBindings` 仅展示 `providerId` 与绑定时间，不含 Provider 侧身份标识。
+- **层级约束**：只读详情任何管理人员均可；但**写**操作（前缀授予/收回、封禁）不得作用于系统角色不低于自己的用户（见 [前缀](EP-prefixes.md)、[封禁](EP-bans.md)），越界返回 `403 Forbidden`。

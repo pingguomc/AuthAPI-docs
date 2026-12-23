@@ -6,6 +6,15 @@
 
 注意：本目录下所有端点均独立于其他端点，如和其他端点冲突，请以本目录文件为准。除非特别说明， /yggdrasil 下所有端点不设 Cookie 身份验证，不设人机验证。
 
+**错误体分界（重要）**：本目录内有**两套**错误契约并存，客户端与后端均须按端点区分：
+
+| 端点类别 | 错误体格式 | 示例 |
+|---|---|---|
+| **规范端点**（`authserver/*`、`sessionserver/*`、`api/*`、`profiles/minecraft`） | Yggdrasil 规范异常体 `{ "error": "...", "errorMessage": "...", "cause"?: "..." }`，`error` 取 `ForbiddenOperationException` / `IllegalArgumentException` / `UnsupportedMediaTypeException` 等 | 见 [错误信息格式](#错误信息格式-完全参考yggdrasil-服务端技术规范) |
+| **本项目扩展端点**（`/yggdrasil/profiles/*`、`/yggdrasil/textures/*` 等规范外接口） | 全局错误体 `{ "error": "PascalCaseCode", "errorMessage": "中文说明", "cause"?: "..." }`，错误码登记于 [错误码速查表](../../error.md)（如 `ProfileNotFound`、`ProfileNameTaken`、`RateLimited`） | — |
+
+> 材质上传端点（`PUT /yggdrasil/profiles/{uuid}/{textureType}`）的**缺凭据**用 `401 Unauthorized`（全局体），**凭据无效**用 `403 ForbiddenOperationException`（规范体），见 [材质上传](EP-api.md#材质上传)。
+
 ## 本目录索引
 
 - [本文件（模型与数据格式）](./index.md)
@@ -174,6 +183,8 @@ UUID 和名称均为全局唯一，但名称可变。应避免使用名称作为
 例如，`uploadableTextures` 属性的值若为 `skin`，则表示可以为该角色上传皮肤，但不能上传披风；值若为 `skin,cape`，则既可以上传皮肤，又可以上传披风。
 
 如果不存在 `uploadableTextures` 属性，则不能为该角色上传任何类型的材质。
+
+> **本项目取值来源**：该属性对全部角色一致，由配置 `yggdrasil.toml` 的 `uploadable_textures` 决定（默认 `skin`，可配 `skin,cape`；不落库）。上传端点的权限判定同样以此配置为准，见 [SQL.md · 角色](../../SQL.md#角色-yggdrasil_profiles)。
 
 关于材质上传接口的介绍，请参考 [§材质上传](EP-api.md#材质上传)。
 

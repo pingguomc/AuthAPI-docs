@@ -30,7 +30,7 @@
 | identity-groups 增删改 / 分配移除   | `super_admin`   |
 | notifications（发站内通知）         | `admin`（任意级别）   |
 | announcements 发 / 查 / 删         | `super_admin`   |
-| prefixes（前缀预设建/删）            | `super_admin`   |
+| prefixes（前缀预设查 / 建 / 删）          | `super_admin`   |
 | reload（配置热重载）                | `super_admin`   |
 | audit-logs（后台审计）             | `admin`（任意级别）   |
 
@@ -45,12 +45,21 @@
 - [系统角色变更](#系统角色变更)
   - [POST /management/console/users/{userId}/roles](#post-managementconsoleusersuseridroles)
 - [身份组管理](#身份组管理)
+  - [POST /management/console/identity-groups](#post-managementconsoleidentity-groups)
+  - [PATCH /management/console/identity-groups/{groupId}](#patch-managementconsoleidentity-groupsgroupid)
+  - [DELETE /management/console/identity-groups/{groupId}](#delete-managementconsoleidentity-groupsgroupid)
+  - [POST /management/console/users/{userId}/groups](#post-managementconsoleusersuseridgroups)
+  - [DELETE /management/console/users/{userId}/groups/{groupId}](#delete-managementconsoleusersuseridgroupsgroupid)
 - [通知与公告](#通知与公告)
   - [POST /management/console/notifications](#post-managementconsolenotifications)
   - [POST /management/console/announcements](#post-managementconsoleannouncements)
   - [GET /management/console/announcements](#get-managementconsoleannouncements)
+  - [PATCH /management/console/announcements/{id}](#patch-managementconsoleannouncementsid)
   - [DELETE /management/console/announcements/{id}](#delete-managementconsoleannouncementsid)
 - [前缀管理](#前缀管理)
+  - [GET /management/console/prefixes](#get-managementconsoleprefixes)
+  - [POST /management/console/prefixes](#post-managementconsoleprefixes)
+  - [DELETE /management/console/prefixes/{prefixId}](#delete-managementconsoleprefixesprefixid)
 - [配置热重载](#配置热重载)
   - [POST /management/console/reload](#post-managementconsolereload)
 - [后台审计日志](#后台审计日志)
@@ -68,14 +77,14 @@
 
 ```json5
 {
-  "password": "系统生成的强密码"
+  "password": "后台密码" // 普通 Admin：首次须先经 set-password 设置；super_admin：终端 /admin 生成的随机密码
 }
 ```
 
 **后端处理**：
 1. 校验主站 Cookie：当前会话用户必须存在且系统角色为 `admin`，否则 401。
-2. 校验后台账户存在且密码匹配（`console_admins`）。
-3. 签发后台 JWT；JWT 的 `jti` 写入缓存 `console_session:{jti}`，TTL = `expiresIn`。
+2. 校验后台账户存在、**未被停用**（`console_admins.disabled = false`，否则 403 `ConsoleAdminDisabled`）且密码匹配。
+3. 签发后台 JWT；JWT 的 `jti` 写入缓存 `console_session:{jti}`，TTL = `expiresIn`；并在 `console_session_user:{adminUserId}` 索引中登记。
 
 **响应**：`200`，响应体含 JWT（调用方需保存并在请求头携带）：
 
@@ -83,13 +92,14 @@
 {
   "jwt": "<jwt>", // 后续放入 Authorization: Bearer
   "expiresIn": 3600,
-  "role": "admin", // 后台级别 admin / super_admin
+  "consoleRole": "admin", // 后台级别 admin / super_admin（与 auth/me 的同名字段一致；下方 role 为兼容保留的同值）
+  "role": "admin", // 兼容字段，等同 consoleRole（勿与主站系统角色混淆）
   "userId": "be081dbc-..."
 }
 ```
 
 **备注**：
-- 密码错误或主站非 Admin：`401`，`error` 为 `Unauthorized`。
+- **状态码口径**：未登录 / 主站会话无效 / 主站用户不是 `admin` → `401`（`error = Unauthorized`）；已登录且是 admin 但**后台密码错误** → `401`（`error = InvalidCredentials`）；后台账户被停用 → `403`（`ConsoleAdminDisabled`）；待设密 → `403`（`ConsolePasswordNotSet`）。`/management/console/*` 不使用 `403 Forbidden` 表示"主站角色不足"，该码只用于后台级别 / 分级权限不足。
 - 若后台账户处于**待设密**状态（`must_change_password = true`，新提升或刚被重置）：返回 `403`、`error` 为 `ConsolePasswordNotSet`，并引导调用者执行 `set-password`。
 
 ### POST /management/console/auth/set-password
@@ -106,15 +116,17 @@
 
 **后端处理**：
 1. 校验主站 Cookie 且系统角色为 `admin`；
-2. 校验该后台账户处于**待设密**状态（或允许随时重设由实现决定，此处用于首次/重置场景）；
+2. 校验该后台账户处于**待设密**状态（`must_change_password = true`）；**已设密**（正常状态）时本端点返回 `403`、`error` 为 `Forbidden`——日常改密不提供入口，SuperAdmin 若要强制改密须走 `reset-password` 重置回待设密状态；
 3. **强密码校验**：长度、复杂度达标（如 ≥12、含大小写/数字/符号），且经 Bcrypt 哈希比对**不得与主站密码一致**；
-4. 写入 `console_admins.password_hash` 并清除 `must_change_password` 标记。
+4. 写入 `console_admins.password_hash` 并清除 `must_change_password` 标记；
+5. 写后台审计（`console.password_set`）。
 
 **响应**：`204`（此后可用正常 `login` 登录）。
 
-**备注**：
+**备注**（同时适用于 `reset-password`）：
 - 密码强度不足返回 `400`，`error` 为 `ConsolePasswordWeak`。
 - 与主站密码一致返回 `400`，`error` 为 `SameAsMainPassword`。
+- 设密 / 重置成功后，**清除该后台账户的全部既有后台会话**（逐个删除 `console_session:{jti}`；须维护 `console_session_user:{adminUserId}` 索引以支持批量吊销），旧 JWT 立即失效。
 
 ### POST /management/console/auth/reset-password
 
@@ -130,7 +142,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 }
 ```
 
-**后端处理**：校验目标为普通 `admin`（非 `super_admin`），清除其 `password_hash` 并置 `must_change_password = true`，写后台审计。
+**后端处理**：校验目标为普通 `admin`（非 `super_admin`），清除其 `password_hash` 并置 `must_change_password = true`，清除该用户全部后台会话（`console_session:*`），写后台审计（`console.password_reset`）。
 
 **响应**：`204`。
 
@@ -160,8 +172,8 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 {
   "userId": "be081dbc-...",
   "username": "user_be08...",
-  "role": "admin", // 主站系统角色
-  "consoleRole": "super_admin", // 后台级别
+  "role": "admin", // 主站系统角色（user/helper/moderator/admin）
+  "consoleRole": "super_admin", // 后台级别（admin/super_admin）；两者语义不同，前端勿混用
 }
 ```
 
@@ -189,7 +201,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 }
 ```
 
-**后端处理**：变更成功后清除该用户全部主站会话（缓存）以保证即时生效，写主站审计。
+**后端处理**：变更成功后清除该用户全部主站会话（缓存）以保证即时生效，写**后台审计**（`console.role_change`，见[后台审计日志](#get-managementconsoleaudit-logs)）。
 
 **响应**：`200`：
 
@@ -206,7 +218,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 - `role` 不在四者内返回 `400`，`error` 为 `InvalidRole`。
 - 目标用户不存在返回 `404`，`error` 为 `UserNotFound`。
 - 超出授权范围（如普通 Admin 变更 Admin/SuperAdmin，或任何后台尝试变更 SuperAdmin）返回 `403`，`error` 为 `Forbidden`。
-- 将用户设为 `admin` 时，同步创建其 `console_admins` 后台账户并置于**待设密**状态（`must_change_password = true`，首次进入后台须经 `set-password` 设置强密码）；将用户从 `admin` 降级时，同步删除其后台账户。
+- 将用户设为 `admin` 时，同步创建其 `console_admins` 后台账户并置于**待设密**状态（`must_change_password = true`，首次进入后台须经 `set-password` 设置强密码）；将用户从 `admin` 降级时，**软撤销**其后台账户（置 `console_admins.disabled = true`、`disabled_at`，并清除其全部后台会话），**不物理删除**——否则其历史后台审计的 `admin_id` 会悬空、审计链断裂。再次提升为 `admin` 时复用同一行并解除禁用（保留历史审计关联）。
 
 ---
 
@@ -252,7 +264,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 **响应**：`200`。
 
-**备注**：不存在返回 `404`，`error` 为 `GroupNotFound`。
+**备注**：不存在返回 `404`，`error` 为 `GroupNotFound`；改名与既有组冲突返回 `409`，`error` 为 `GroupNameTaken`（**改回自身原名**视为无变更，直接 `200` 幂等，不报 409）。写后台审计（`console.group_rename`）。
 
 #### DELETE /management/console/identity-groups/{groupId}
 
@@ -262,7 +274,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 **响应**：`204`。
 
-**备注**：不存在返回 `404`，`error` 为 `GroupNotFound`。
+**备注**：不存在返回 `404`，`error` 为 `GroupNotFound`。写后台审计（`console.group_delete`）。
 
 #### POST /management/console/users/{userId}/groups
 
@@ -358,9 +370,9 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 **权限**：后台级别 `super_admin`。
 
-**请求参数**：`page` / `pageSize`。
+**请求参数**：`page` / `pageSize`（缺省 1 / 20，上限 100）。
 
-**响应**：`200`，按 `publishedAt` 倒序：
+**响应**：`200`，按 `publishedAt DESC`（`publishedAt` 为 `NULL` 视为立即发布，排在末尾）:
 
 ```json5
 {
@@ -373,6 +385,28 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 }
 ```
 
+### PATCH /management/console/announcements/{id}
+
+修改公告（**发布状态**与正文）。`published` 只能在发布 ⇄ 撤回之间切换，撤回后用户侧不再展示。
+
+**权限**：后台级别 `super_admin`。
+
+**请求**（未出现的字段不修改）：
+
+```json5
+{
+  "title": null,
+  "content": "将于今晚 00:00 停机维护（时间已调整）。",
+  "published": false // 撤回
+}
+```
+
+**后端处理**：`published` 由 `false → true` 时写入 `published_at = now()`（若原值为空）；由 `true → false` 时保留 `published_at`（历史发布时间仍可追溯，仅用户侧按 `published = true` 过滤）。写后台审计（`console.announcement_update`）。
+
+**响应**：`200`，返回更新后的公告对象。
+
+**备注**：不存在返回 `404`，`error` 为 `AnnouncementNotFound`。
+
 ### DELETE /management/console/announcements/{id}
 
 删除一条全站公告。删除后不再对用户展示。
@@ -381,7 +415,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 **响应**：`204`。
 
-**备注**：不存在返回 `404`，`error` 为 `AnnouncementNotFound`。
+**备注**：不存在返回 `404`，`error` 为 `AnnouncementNotFound`。写后台审计（`console.announcement_delete`）。
 
 > 讨论区（Discussion）的分类维护**不在**后台 console，而在主站管理侧的 [/management/discussion](../../discussion/EP-management.md#分类管理)（`management.discussion` 节点，默认 `Moderator`）。
 
@@ -401,9 +435,13 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 ```json5
 {
-  "prefixes": [ { "id": "p_01H...", "value": "[VIP]" } ]
+  "prefixes": [
+    { "id": "p_01H...", "value": "[VIP]", "displayName": "VIP 用户", "backgroundColor": "#ffcc00" }
+  ]
 }
 ```
+
+**备注**：字段集与主站 `GET /management/prefix-presets` 一致（`id` / `value` / `displayName` / `backgroundColor`），便于后台核对与编辑。
 
 ### POST /management/console/prefixes
 
@@ -423,7 +461,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 **响应**：`201`，返回前缀对象。
 
-**备注**：值已存在返回 `409`，`error` 为 `PrefixTaken`。
+**备注**：值已存在返回 `409`，`error` 为 `PrefixTaken`。写后台审计（`console.prefix_create`）。
 
 ### DELETE /management/console/prefixes/{prefixId}
 
@@ -433,7 +471,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 **响应**：`204`。
 
-**备注**：不存在返回 `404`，`error` 为 `PrefixNotFound`。
+**备注**：不存在返回 `404`，`error` 为 `PrefixNotFound`。写后台审计（`console.prefix_delete`，`payload` 记被删 `prefixId` 与因此被解除的前缀持有数）。
 
 ---
 
@@ -441,7 +479,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 ### POST /management/console/reload
 
-热重载全部配置文件（含身份组权限节点、权限节点表、限速、OIDC、讨论区开关等）。
+热重载全部配置文件（含身份组权限节点、权限节点表、限速、OIDC、投票与讨论区模块开关等）。
 
 **权限**：后台级别 `super_admin`。
 
@@ -451,7 +489,7 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 
 ```json5
 {
-  "reloaded": ["permissions.toml", "rate-limit.toml", "OIDC.toml", "identity.toml", "discussion.toml"],
+  "reloaded": ["permissions.toml", "rate-limit.toml", "OIDC.toml", "identity.toml", "discussion.toml", "votes.toml"],
   "reloadedAt": "2026-08-08T10:30:00Z"
 }
 ```
@@ -497,11 +535,14 @@ SuperAdmin 重置某个**普通 Admin** 的后台密码（重置后该账户回�
 | action                                                                   | 说明         |
 |--------------------------------------------------------------------------|------------|
 | `console.login` / `console.logout`                                       | 后台登录 / 登出  |
+| `console.password_set` / `console.password_reset`                        | 首次设密 / 重置他人后台密码 |
 | `console.role_change`                                                    | 变更用户系统角色   |
 | `console.group_create` / `console.group_rename` / `console.group_delete` | 身份组增删改     |
 | `console.group_assign` / `console.group_remove`                          | 分配 / 移除身份组 |
 | `console.notification_send`                                              | 发站内通知      |
-| `console.announcement_publish`                                           | 发全站公告      |
+| `console.announcement_publish` / `console.announcement_update` / `console.announcement_delete` | 发布 / 修改 / 删除全站公告 |
+| `console.prefix_create` / `console.prefix_delete`                        | 前缀预设创建 / 删除 |
 | `console.reload`                                                         | 配置热重载      |
+| `terminal.command` / `terminal.sql`                                      | 后端终端命令（`admin_id` 为 `NULL`，`payload.source = "terminal"`，见 [后端命令系统](../../../backend.md)） |
 
 主站操作审计见 [主站审计日志](../EP-audit-logs.md)。

@@ -121,7 +121,7 @@
 1. 校验讨论存在且未软删除（`404 DiscussionNotFound`）。
 2. 校验讨论状态：`locked = true` 且无 `discussion.moderate` → `403 DiscussionLocked`；`state = closed` 且 `allow_comment_when_closed = false` → `409 DiscussionClosed`。
 3. 校验 `body`：去首尾空白后非空、长度 ≤ `max_comment_length`（默认 10000）；否则 `400 InvalidRequest`。
-4. 若传 `parentId`：校验父评论存在、属于**该**讨论且未被硬删除（不存在 `404 CommentNotFound`；属于其他讨论 `400 InvalidRequest`）。父评论为**软删除**状态时仍允许回复（线程保留）。
+4. 若传 `parentId`：校验父评论存在、属于**该**讨论且未被硬删除——不存在 / 已删除 / 属于其他讨论一律 `404 CommentNotFound`（不暴露他人讨论中的评论存在性）。父评论为**软删除**状态时仍允许回复（线程保留）。
 5. 计算 `depth = parent.depth + 1`；`depth > max_comment_depth` 返回 `400 InvalidRequest`（不静默降级到上层，行为可预期）。`rootId = parent.parent_id ? parent.root_id : parent.id`。
 6. 事务内写入 `discussion_comments`（`version = 0`），并原子更新讨论：`comment_count = comment_count + 1`、`last_activity_at = now()`；`participant_count` 仅在评论者此前未参与该讨论（既非发起者也未评论过）时 +1。
 7. `captcha_on_create = true` 时校验人机验证（错误码同发帖）。
@@ -186,7 +186,7 @@
 | **有**子回复（存在 `parent_id = 本评论` 的记录） | **软删除**：置 `deleted_at`、`body` 置 `NULL`，记录保留在列表中以占位，保证 `rootId` / `parentId` 引用与线程结构完整；`deleted` 字段对外为 `true` |
 | **无**子回复 | **硬删除**：物理删除该行（此时不会有子节点引用它，删除是安全的） |
 
-1. 若被删评论是当前讨论的答案（`discussions.answer_comment_id = commentId`），**同步清空** `answer_comment_id`。
+1. **事务顺序不可颠倒**：若被删评论是当前讨论的答案（`discussions.answer_comment_id = commentId`），先在**同一事务内**把 `discussions.answer_comment_id` 置 `NULL`，再执行软删 / 硬删。该外键必须是 `ON DELETE SET NULL`（见 [SQL.md](../../SQL.md#讨论区discussion)）；若误配为 `CASCADE`，硬删答案评论会连带删除整条讨论。
 2. 事务内 `comment_count = comment_count - 1`（`comment_count` 只统计未删除评论）。`participant_count` 为近似值，删除后**不回退**（避免全量重算；需要精确值时可离线重算）。
 3. 写审计日志（`action = discussion.comment_delete`，仅在使用权限节点删除**他人**评论时记录）。
 

@@ -5,7 +5,7 @@
 两条边界必须先说清：
 
 - **没有仓库层级**——系统本身就是宿主，所有讨论同处一个系统级讨论区（"仓库层级 = 系统层级"）。
-- **没有投票功能**——不设赞同/踩、不统计票数、不按票数排序。系统另有一套独立的**投票（问卷）子系统**，见 [/votes](../EP-votes.md)，二者互不相干。
+- **没有投票功能**——不设赞同/踩、不统计票数、不按票数排序。系统另有一套独立的**投票（问卷）模块**（SSE 实时），见 [投票模块](../votes/index.md)，二者互不相干。
 
 模块开关与模块内参数统一由配置文件 `config/discussion.toml` 控制；关闭模块时，本模块全部端点（含管理侧）对外表现为**不存在**。
 
@@ -25,6 +25,7 @@
   - [速率限制](#速率限制)
 - [端点总览](#端点总览)
 - [数据模型](#数据模型)
+- [通知事件（P3 可选）](#通知事件p3-可选)
 - [与 GitHub Discussions 的差异](#与-github-discussions-的差异)
 - [落地阶段](#落地阶段)
 
@@ -59,8 +60,8 @@ captcha_on_create = false          # 发帖 / 评论是否要求人机验证（�
 |---|---|
 | `enabled = true` | `/discussion/*` 与 `/management/discussion/*` 正常提供服务 |
 | `enabled = false` | 上述全部端点返回 `404`，`error` 为 `DiscussionDisabled`（不暴露端点存在性） |
-| 前端能力探测 | `GET /` 响应中的 `feature.discussion` 反映模块是否开启，见 [根目录数据端点](../../index.md#根目录数据端点) |
-| 首次启用且分类表为空 | 后端自动创建默认分类：`slug = general`、`name = 通用`、`format = open`、`position = 0`，避免讨论区处于「无分类、无法发帖」的空状态 |
+| 前端能力探测 | `GET /` 响应中的 `feature.discussionEnabled` 反映模块是否开启，见 [根目录数据端点](../../index.md#根目录数据端点) |
+| 首次启用且分类表为空 | 后端自动创建默认分类：`slug = general`、`name = 通用`、`format = open`、`position = 0`，**并把配置项 `default_category_id` 为空时回填为该分类 ID**（保证"不带 `categoryId` 也能发帖"；回填仅作用于运行时生效值，不改写配置文件） |
 
 > 模块关闭时，**不**写入讨论区审计日志（端点不存在，不产生操作）；`/reload` 类命令本身的审计照常记录。
 
@@ -176,7 +177,7 @@ captcha_on_create = false          # 发帖 / 评论是否要求人机验证（�
 |---|---|---|
 | 400 | `AnswerNotAllowed` | 该讨论所在分类的 `format` 不是 `qa`，不支持标记答案 |
 | 400 | `InvalidRequest` | 参数非法（超长、`depth` 超限、父评论不属于该讨论、`format` 不可变更等） |
-| 403 | `DiscussionLocked` | 讨论已锁定，仅拥有 `discussion.moderate` 者可继续回复 / 改删评论 |
+| 403 | `DiscussionLocked` | 讨论已锁定，仅拥有 `discussion.moderate` 者可继续**新增评论**（编辑 / 删除自己的内容不受锁定影响） |
 | 403 | `Forbidden` | 无权执行（非作者编辑、越权管理动作等） |
 | 404 | `DiscussionDisabled` | 讨论区模块未开启（端点不存在） |
 | 404 | `DiscussionNotFound` | 讨论不存在或已软删除 |
@@ -234,6 +235,21 @@ captcha_on_create = false          # 发帖 / 评论是否要求人机验证（�
 | DELETE | [`/management/discussion/discussions/{number}/lock`](EP-management.md#delete-managementdiscussiondiscussionsnumberlock) | 解锁 |
 | POST | [`/management/discussion/discussions/{number}/restore`](EP-management.md#post-managementdiscussiondiscussionsnumberrestore) | 恢复已软删除的讨论 |
 
+## 通知事件（P3 可选）
+
+讨论区不自行实现通知通道；需要触达时复用既有[站内通知](../management/console/index.md#post-managementconsolenotifications)（写入 `notifications`，`sent_by` 为空表示系统事件）：
+
+| 触发 | 通知对象 | 说明 |
+|---|---|---|
+| 讨论收到新评论 / 收到回复 | 讨论发起者、被回复评论作者 | 同一讨论对同一用户合并为一条（避免刷屏） |
+| 讨论被标记答案 | 答案评论作者 | `action = discussion.answer_change` |
+| 讨论被置顶 / 锁定 / 关闭 | 讨论发起者 | 管理侧动作的告知，不含统计 |
+| 讨论被删除 | 讨论发起者（若由他人删除） | — |
+
+- 去重与合并：同一 `(discussionId, userId)` 在 10 分钟内合并（缓存键 `discussion_notice:{discussionId}:{userId}`，见 [缓存](../../cache.md)）。
+- 通知**不带正文**，只带标题与跳转链接（`sessionId`/`number`），避免通知表膨胀与内容泄露。
+- 大批量通知（如置顶公告）走异步队列，不阻塞写请求。
+
 ## 数据模型
 
 表结构见 [SQL.md · 讨论区（Discussion）](../../SQL.md#讨论区discussion)：`discussion_categories`、`discussions`、`discussion_comments`。
@@ -261,7 +277,7 @@ captcha_on_create = false          # 发帖 / 评论是否要求人机验证（�
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| P0 | 模块开关（`discussion.toml` + `feature.discussion`）、分类读取、讨论 CRUD、评论 CRUD（扁平 + `parentId`）、游标分页、`404 DiscussionDisabled` | 能发帖、回帖、翻页、按分类过滤；关模块后端点全 404 |
+| P0 | 模块开关（`discussion.toml` + `feature.discussionEnabled`）、分类读取、讨论 CRUD、评论 CRUD（扁平 + `parentId`）、游标分页、`404 DiscussionDisabled` | 能发帖、回帖、翻页、按分类过滤；关模块后端点全 404 |
 | P1 | 答案子资源（`qa` 分类）、`PATCH state` 关闭/重开、ETag + `If-Match`（412） | 答案唯一、幂等；并发编辑冲突可控 |
 | P2 | 置顶 / 锁定子资源、`discussion.moderate` 删他人内容、软删除与恢复、`Idempotency-Key` | 锁定后写拒绝、重试不重复发评论 |
 | P3 | 全文检索（`GET /discussion/search`）、站内通知事件、SSE 事件流（预留） | 可检索、可推送 |

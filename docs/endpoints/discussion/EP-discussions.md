@@ -122,7 +122,13 @@
       "categoryId": "dc_03H...",
       "category": { "id": "dc_03H...", "name": "公告", "slug": "announcements", "format": "announcement", "color": "#bf8700" },
       "authorId": "be081dbc-...",
-      "author": { "id": "be081dbc-...", "username": "user_be08", "role": "moderator" },
+      "author": {
+        "id": "be081dbc-...",
+        "username": "user_be08",
+        "prefix": { "id": "p_01H...", "value": "[MOD]", "displayName": "版主", "backgroundColor": "#ffcc00" }, // 可为 null
+        "identityGroups": [ { "id": "g_01H...", "name": "staff", "displayName": "Staff" } ], // 可为空
+        "role": "moderator"
+      },
       "state": "open",
       "stateReason": null,
       "answerCommentId": null,
@@ -134,14 +140,15 @@
       "updatedAt": "2026-07-01T00:00:00Z",
       "lastActivityAt": "2026-07-02T08:00:00Z"
     }
-  ],
-  "total": 1
+  ]
 }
 ```
 
 **备注**：
 
 - 独立端点而非主列表的 `pinned` 字段或 `?pinned=true` 参数：置顶条目的排序模型（置顶时间）与主列表完全不同，混用会破坏游标语义。
+- 置顶列表**不分页**（条数受 `pin_limit` 约束），因此响应**不返回 `total`**（与游标端点一致也不给总量）；前端如需"共 N 条置顶"直接用 `items.length`。
+- **软删除的讨论**不占用置顶配额、不出现在本列表；其 `pinned` / `pinned_at` 保留，恢复后自动回到置顶列表（见 [置顶配额](EP-management.md#put-managementdiscussiondiscussionsnumberpin)）。
 - 端点名 `pinned` 非数字，与 `/discussion/discussions/{number}` 路由不冲突（`{number}` 须为纯数字）。非数字路径段一律 `404 DiscussionNotFound`。
 
 ### POST /discussion/discussions
@@ -164,7 +171,7 @@
 
 1. 校验 `categoryId` 存在（不存在 `404 CategoryNotFound`），并按 `can(viewer, "create", category)` 校验分类 `format`：`announcement` 需 `discussion.announce`。
 2. 校验 `title`：去首尾空白后非空、不含换行 / 控制字符、长度 ≤ 200 字符；`body` ≤ `max_body_length`（默认 65535）。不满足返回 `400 InvalidRequest`。
-3. `captcha_on_create = true` 时校验人机验证（缺失 `400 CaptchaMissing`、失败 `400 CaptchaInvalid`、过期 `400 CaptchaExpired`），复用既有 captcha 体系。
+3. `captcha_on_create = true` 时校验人机验证，复用既有 captcha 体系（动作标识 `discussion-create` / `discussion-comment`）；错误码见 [错误码速查表](../../error.md) 的 captcha 全集：`400 CaptchaMissing` / `CaptchaInvalid` / `CaptchaExpired` / `CaptchaActionMismatch`、`403 CaptchaRequired`（`onDemand` 模式下临时索要）、`503 CaptchaServiceUnavailable`（provider 故障且 fail-closed）。
 4. 事务内分配 `number`（自增，不复用）、写入 `discussions`（`state = open`、`version = 0`、`author_id = viewer`）；若分类 `format = qa`，同时初始化 `answer_comment_id = NULL`。
 5. 写审计日志（仅当不具备权限节点而被拒绝时记录 `result = denied`；普通用户成功发帖不审计）。
 
@@ -194,7 +201,13 @@
   "categoryId": "dc_02H...",
   "category": { "id": "dc_02H...", "name": "使用提问", "slug": "questions", "format": "qa", "color": "#0969da" },
   "authorId": "be081dbc-...",
-  "author": { "id": "be081dbc-...", "username": "user_be08", "role": "user" },
+  "author": {
+    "id": "be081dbc-...",
+    "username": "user_be08",
+    "prefix": null, // 当前佩戴前缀对象或 null
+    "identityGroups": [ { "id": "g_01H...", "name": "users", "displayName": "普通用户" } ],
+    "role": "user"
+  },
   "state": "open",
   "stateReason": null,
   "answerCommentId": "dcm_01J...", // 仅 qa 分类可能非空；非 qa 恒为 null
@@ -255,7 +268,7 @@
 
 **请求**：无请求体。
 
-**后端处理**：置 `deleted_at`（不物理删除），写审计日志（`action = discussion.delete`）。评论不逐条标记，查询时按所属讨论整体过滤；恢复讨论时评论一并恢复。
+**后端处理**：置 `deleted_at`（不物理删除）；**仅当操作者使用 `discussion.moderate` 节点删除他人讨论时**写审计日志（`action = discussion.delete`），作者删除自己的讨论不记审计。评论不逐条标记，查询时按所属讨论整体过滤；恢复讨论时评论一并恢复。
 
 **响应**：`204`，无响应体。
 
@@ -282,7 +295,7 @@
 
 1. 校验分类 `format = qa`，否则 `400 AnswerNotAllowed`。
 2. 校验讨论 `state`：`closed` 且 `allow_answer_when_closed = false`（默认）时返回 `409 DiscussionClosed`。
-3. 校验评论存在、属于该讨论、未软删除：不存在 / 已删除 `404 CommentNotFound`；属于其他讨论 `400 InvalidRequest`。
+3. 校验评论存在、属于该讨论、未软删除：不存在 / 已删除 / **属于其他讨论**一律 `404 CommentNotFound`（不暴露他人讨论中的评论存在性）。
 4. 写入 `discussions.answer_comment_id`；`version = version + 1`，`last_activity_at` 更新。
 5. 写审计日志（`action = discussion.answer_change`，仅在使用权限节点对**他人**讨论操作时记录）。
 
@@ -313,7 +326,7 @@
 
 ### 预留：SSE 事件流
 
-> **P3 阶段 / 可选**。本期不提供，前端可取「轮询详情 + `If-None-Match`」获得等价效果。
+> **P3 阶段 / 可选**。本期不提供：路由不注册，访问即 `404`；前端不应展示实时依赖的功能，改用「轮询详情 + `If-None-Match`」获得等价效果（见 [条件请求与乐观锁](index.md#条件请求与乐观锁)）。
 
 `GET /discussion/discussions/{number}/events`（`Accept: text/event-stream`），推送该讨论的新增事件：
 
@@ -326,4 +339,7 @@
 
 - 单向下行推送用 **SSE** 而非 WebSocket：走 HTTP、代理友好、无需握手协议。
 - 事件体为最小增量（`{ "type": "...", "number": 42, "id": "...", "version": 6 }`），数据仍由客户端按需拉取，避免推送通道携带正文导致一致性分裂。
-- 连接需 Cookie 认证；限速按每个用户 ID 计（见 [速率限制](../../ratelimit.md#讨论区模块)）。
+- 帧带 `id`（单调递增）与 `event` / `data`；断线重连用 `Last-Event-ID` 续传，超出重放窗口（默认 300s）时由服务端下发 `stream.reset`，客户端须重新拉取详情。
+- 心跳：每 25s 一次注释帧（`: ping`），不占事件序号；反向代理须关闭对 `text/event-stream` 的缓冲。
+- 连接需 Cookie 认证；**每用户至多 1 条并发连接**，建连 `5/60`（每个用户ID），心跳与事件推送不占配额（见 [速率限制](../../ratelimit.md#讨论区模块)）。
+- 连接生命周期：登出、会话失效、模块关闭、讨论被删除时，服务端须主动终止该讨论的既有连接（记应用日志，**不**写审计）。

@@ -10,8 +10,15 @@
 
 - [user 端点](endpoints/EP-user.md)
 - [email 端点](endpoints/EP-email.md)
-- [votes 投票端点](endpoints/EP-votes.md)
 - [captcha 端点](endpoints/EP-captcha.md)
+
+### 投票模块（`endpoints/votes/`，可独立开关，SSE 实时）
+
+- [投票模块总览（含模块开关配置、状态机与权限模型）](endpoints/votes/index.md)
+- [votes 题目端点](endpoints/votes/EP-polls.md)
+- [votes 我的选票端点](endpoints/votes/EP-ballot.md)
+- [votes SSE 实时事件流](endpoints/votes/EP-stream.md)
+- [votes 管理侧端点（建题 / 统计 / 选票明细）](endpoints/votes/EP-management.md)
 
 ### 讨论区模块（`endpoints/discussion/`，可独立开关）
 
@@ -27,7 +34,7 @@
 - [management 端点](endpoints/management/index.md)
 - [management users 端点](endpoints/management/EP-users.md)
 - [management 前缀 端点](endpoints/management/EP-prefixes.md)
-- [management votes 端点](endpoints/management/EP-votes.md)
+- [management votes 端点](endpoints/votes/EP-management.md)
 - [management 讨论区 端点](endpoints/discussion/EP-management.md)
 - [management bans 端点](endpoints/management/EP-bans.md)
 - [management audit-logs 端点](endpoints/management/EP-audit-logs.md)
@@ -48,6 +55,7 @@
 - [数据库表结构（SQL）](./SQL.md)
 - [缓存（Cache）](./cache.md)
 - [速率限制](./ratelimit.md)
+- [后端专门要求（命令系统 / 审计）](./backend.md)
 
 ## 技术约定
 
@@ -58,6 +66,8 @@
 * 请求与响应均为 JSON 格式。
 * `Content-Type` 均为 `application/json; charset=utf-8`。
 * 统一使用 ISO 8601 格式的 UTC 字符串表示时间。
+* **分页**：列表端点统一用 `page`（从 1 起，缺省 1）与 `pageSize`（缺省 20，**上限 100**；模块可在此上限内收紧，如讨论区 / 投票模块默认上限 50），响应固定含 `total` / `page` / `pageSize` / `items`；持续增长的数据流（如讨论区评论）改用**游标分页**（`cursor` / `limit` / `hasMore` / `nextCursor`，不返回 `total`）。
+  * **列表容器键**：默认一律 `items`（分页响应）；仅在"不分页且键名即资源名"的场合保留专用键（如 `GET /management/identity-groups` 的 `groups`、`GET /votes/polls/{id}/ballot` 的选票字段），此类端点须在响应示例中显式给出键名，前端以示例为准。
 * 密码使用 Bcrypt 进行加盐哈希（Salt + Hashing）存储。
 * **输出转义**：所有对外渲染的文本（用户名、前缀、身份组名、投票/讨论的标题/正文/评论、公告、角色名、OIDC 展示名等）一律**转义后输出**，杜绝 HTML / 富文本注入导致的存储型 XSS；任何按「按原样展示」设计的富文本字段须显式走白名单清洗后再渲染。
 
@@ -108,7 +118,7 @@ Http 状态码按通用约定返回。
 #### 管理后台
 
 其中一些全局性的或者危险的操作，则需要使用管理后台，仅系统角色为 `Admin` 的用户可使用。  
-每个 Admin 用户有**唯一**后台账户；后台采用独立鉴权：登录需校验主站 Cookie（确认已登录且为 Admin）+ 后台密码（由系统直接生成），签发后台 JWT。后台请求需同时携带主站 Cookie 与后台 JWT。  
+每个 Admin 用户有**唯一**后台账户；后台采用独立鉴权：登录需校验主站 Cookie（确认已登录且为 Admin）+ 后台密码（**首次进入须手动设置强密码**，仅由终端 [`/admin`](backend.md) 创建的 SuperAdmin 密码由系统随机生成），签发后台 JWT。后台请求需同时携带主站 Cookie 与后台 JWT。  
 后台操作一律计入后台审计日志；主站需要权限节点的操作计入主站审计日志。
 
 #### 用户展示
@@ -138,11 +148,12 @@ Http 状态码按通用约定返回。
 {
   "status": "normal", // 若为 normal 则前端正常提供服务，若为 maintenance，前端停止一切服务并展示维护页。
   "feature": {  //功能
-    "email_register": true, //当前是否开启邮箱注册
-    "email_login": true, //当前是否开启邮箱登录
-    "find_oidc": true, //当前是否开启 OIDC （若开启，前端再访问/user/oidc/providers）
-    "find_captcha": true, //当前是否开启人机验证 （若开启，前端再访问/captcha/config）
-    "discussion": true //当前是否开启讨论区模块（可独立开关，见 endpoints/discussion/index.md；关闭时 /discussion/* 全部返回 404 DiscussionDisabled）
+    "emailRegister": true, //当前是否开启邮箱注册（false 时 POST /user/register 返回 403 FeatureDisabled）
+    "emailLogin": true, //当前是否开启邮箱验证码登录（false 时 POST /user/login 返回 403 FeatureDisabled）
+    "oidcEnabled": true, //当前是否开启 OIDC （若开启，前端再访问/user/oidc/providers）
+    "captchaEnabled": true, //当前是否开启人机验证 （若开启，前端再访问/captcha/config）
+    "votesEnabled": true, //当前是否开启投票模块（可独立开关，见 endpoints/votes/index.md；关闭时 /votes/* 全部返回 404 VotesDisabled）
+    "discussionEnabled": true //当前是否开启讨论区模块（可独立开关，见 endpoints/discussion/index.md；关闭时 /discussion/* 全部返回 404 DiscussionDisabled）
   },
   "motd": "Message of the Day"
 }

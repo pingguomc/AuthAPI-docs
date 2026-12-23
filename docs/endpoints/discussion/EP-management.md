@@ -186,6 +186,7 @@ DELETE /management/discussion/categories/dc_02H...?migrateTo=dc_01H...
 
 - **幂等**：已置顶再 `PUT` 返回 `204`。
 - 置顶总条数受 `discussion.toml` 的 `pin_limit`（默认 10）限制：从"未置顶 → 置顶"的**首次**置顶超过上限时返回 `409 PinLimitExceeded`（已置顶的重复 `PUT` 不占新配额，不报错）。
+- **配额只统计未软删除的置顶讨论**：软删除的讨论不占配额、不出现在 `GET /discussion/discussions/pinned`，但其 `pinned` / `pinned_at` 保留；`restore` 后若配额已满，讨论保持"已删除前"的置顶标记但**不进入置顶列表**（列表查询按"未删除且 pinned"过滤，恢复时若 `pin_limit` 已满则自动把 `pinned` 置 `false` 并清空 `pinned_at`，避免恢复动作绕过配额）。
 - 置顶不影响主列表排序（主列表只返回非置顶讨论），置顶讨论走 `GET /discussion/discussions/pinned`。
 - `version = version + 1`，旧 ETag 自动失效。
 
@@ -236,4 +237,5 @@ DELETE /management/discussion/categories/dc_02H...?migrateTo=dc_01H...
 - **幂等**：对未删除的讨论调用同样返回 `200` + 当前讨论对象（不报错）。
 - 编号 `number` 在软删除期间被保留、不复用，因此恢复后编号不变。
 - 恢复只清讨论的 `deleted_at`；其评论未逐条标记删除，故一并恢复可见（见 [删除讨论](EP-discussions.md#delete-discussiondiscussionsnumber)）。
+- 置顶配额：软删除的置顶讨论不占配额，但保留其 `pinned` / `pinned_at`；恢复时若 `pin_limit` 已满，则把该讨论的 `pinned` 置 `false` 并清空 `pinned_at`（不允许通过"删除 → 恢复"绕过配额），并在响应中体现 `pinned: false`。
 - 已物理删除的讨论（本模块不存在物理删除）无此端点可达路径；`number` 不存在返回 `404 DiscussionNotFound`。

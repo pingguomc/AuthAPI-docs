@@ -72,8 +72,10 @@
 
 **备注**：
 - 用户不存在返回 `404`，`error` 为 `UserNotFound`。
-- 前缀预设不存在返回 `404`，`error` 为 `PrefixNotFound`。
+- 前缀预设不存在返回 `404`，`error` 为 `PrefixNotFound`；`prefixId` 缺失、格式非法（非 UUID）返回 `400`，`error` 为 `InvalidPrefix`。
 - 该用户已持有此前缀返回 `409`，`error` 为 `PrefixAlreadyGranted`。
+- **层级约束**：不得给系统角色不低于自己的用户授予前缀（越界 `403 Forbidden`）。
+- 写主站审计（`action = user.prefix_grant`，`payload` 记 `targetUserId` 与 `prefixId`）。
 
 ---
 
@@ -88,3 +90,5 @@
 **备注**：
 - 用户不存在返回 `404`，`error` 为 `UserNotFound`。
 - 该用户未持有此前缀返回 `404`，`error` 为 `PrefixNotGranted`。
+- **层级约束**：不得收回系统角色不低于自己的用户的前缀（越界 `403 Forbidden`）。
+- 写主站审计（`action = user.prefix_revoke`，`payload` 记 `targetUserId` 与 `prefixId`）。

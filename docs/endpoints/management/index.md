@@ -15,25 +15,30 @@
 - [用户管理（/management/users）](EP-users.md)
 - [Yggdrasil 管理（/management/yggdrasil）](EP-yggdrasil.md)
 - [前缀（/management/prefix-presets、授予/收回）](EP-prefixes.md)
-- [投票管理（/management/votes）](EP-votes.md)
+- [投票管理（/management/votes）](../votes/EP-management.md)（隶属可独立开关的投票模块，见[模块总览](../votes/index.md)）
 - [讨论区管理（/management/discussion）](../discussion/EP-management.md)（隶属可独立开关的讨论区模块，见[模块总览](../discussion/index.md)）
 - [封禁（/management/bans）](EP-bans.md)
 - [审计日志（/management/audit-logs）](EP-audit-logs.md)
 - [管理后台（/management/console）](console/index.md)
 
-本文内涉及的权限节点及默认最低系统角色（缺省为 `Moderator`）：
+本端点族全部权限节点及默认最低系统角色（缺省为 `Moderator`），各子文件亦有本节点清单：
 
 | 权限节点                         | 说明             | 默认最低系统角色                     |
 |------------------------------|----------------|------------------------------|
 | `management.identity_groups` | 身份组列表          | `Moderator`                  |
+| `management.users`           | 用户查询（详情 / 列表，含 IP 与绑定等敏感字段） | `Moderator`（IP / OIDC 绑定字段另见 [用户管理](EP-users.md)） |
 | `management.prefix.assign`   | 前缀授予/收回        | `Moderator`（版主）              |
-| `management.votes`           | 投票创建 / 管理      | `Moderator`（版主）              |
-| `management.votes.data`      | 查看投票统计数据       | `Helper`（协管）                 |
+| `management.yggdrasil.profiles` | 角色管理（查询 / 改名 / 删除） | `Moderator`（版主）              |
+| `management.yggdrasil.textures` | 材质管理（查询 / 删除） | `Moderator`（版主）              |
+| `management.votes`           | 投票建题 / 改题 / 发布 / 截止 / 选项维护 | `Moderator`（版主）              |
+| `management.votes.data`      | 投票统计 / 选票明细 / 导出（敏感数据） | `Helper`（协管）                 |
 | `management.discussion`      | 讨论区管理（分类、关闭/重开、置顶、锁定、恢复） | `Moderator`（版主）              |
 | `management.bans`            | 封禁管理           | `Moderator`                  |
 | `management.audit_logs`      | 主站审计日志查询       | `Moderator`                  |
 
 > 身份组与系统角色的**写入**（分配/变更）在后台 [/management/console](console/index.md)，本端点仅读出。前缀预设的维护同样在后台 console，本端点的前缀子模块仅负责**授予 / 收回**。
+>
+> 投票模块（`/management/votes`）的权限矩阵、审计 action 与「结果不公开」约束见[投票模块总览](../votes/index.md#权限模型)；讨论区（`/management/discussion`）见[讨论区总览](../discussion/index.md#权限模型)。两个模块均可由配置文件独立关闭。
 
 讨论区相关操作的角色映射（模块开启时才生效，见[讨论区总览](../discussion/index.md)）：
 

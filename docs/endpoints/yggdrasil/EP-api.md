@@ -70,8 +70,14 @@ DELETE /yggdrasil/api/user/profile/{uuid}/{textureType}
 | uuid        | 角色的 UUID（无符号）                   |
 | textureType | 材质类型，可以为 `skin`（皮肤）或 `cape`（披风） |
 
-请求需要带上 HTTP 头部 `Authorization: Bearer {accessToken}` 进行认证。若未包含 Authorization 头或 accessToken 无效，则返回 `401 Unauthorized`。  
-注意：被设置或清除的角色，必须是 accessToken 所绑定的角色，否则视为 accessToken 无效。
+请求需要带上 HTTP 头部 `Authorization: Bearer {accessToken}` 进行认证。分两种失败情形，状态码不同：
+
+| 情形 | 状态码与错误体 |
+|---|---|
+| **未携带** `Authorization` 头（缺凭据） | `401 Unauthorized`（全局错误体 `{error, errorMessage}`，`error = Unauthorized`） |
+| 携带了但 **accessToken 无效** / 已过期 / 属于其他角色 | `403`，Yggdrasil 规范错误体 `{ "error": "ForbiddenOperationException", "errorMessage": "Invalid token." }` |
+
+注意：被设置或清除的角色，必须是 accessToken 所绑定的角色，否则视为 accessToken 无效（同上 `403`）。
 
 如果操作成功，则返回 `204 No Content`。
 
@@ -327,7 +333,7 @@ Minecraft 仅会从白名单中的域名下载材质。如果材质 URL 的域�
 
 **响应**：成功返回 `204`。
 
-**备注**：删除之后，绑定在本角色的启动器会话和令牌均自动失效。
+**备注**：删除之后，绑定在本角色的启动器会话与令牌均自动失效。**处置顺序**：先按 `profileId` 清理缓存中的令牌（吊销，见 [缓存](../../cache.md#yggdrasil-令牌)）→ 再删除 `yggdrasil_auth_records` 中绑定该角色的启动器会话（其登录名随之释放）→ 删除角色行与其材质记录。缓存清理必须在数据库事务提交**之后**执行；失败时重试清理，令牌即使短暂存活也因角色已不存在而无法换取有效档案。
 
 #### 修改角色名 (cookie身份验证)
 
@@ -346,7 +352,7 @@ Minecraft 仅会从白名单中的域名下载材质。如果材质 URL 的域�
 **后端处理**：
 1. 校验目标角色属于当前账号，且新名称未被占用（`409 ProfileNameTaken`）；
 2. 校验**改名频率限制**——默认每个角色一年最多改一次（`rate-limit.toml` 可配，见 [速率限制](../../ratelimit.md#yggdrasil-端点)，`1/31536000`），超限返回 `429 RateLimited`；
-3. 改名成功后，**吊销该账号全部 Yggdrasil 令牌**（缓存，强制登出，需重新登录），令牌状态处理同「角色改名→暂时失效」约定（见 [令牌状态](./index.md#令牌的状态)）；角色与材质数据保留。
+3. 改名成功后，**把该账号全部 Yggdrasil 令牌标记为「暂时失效」**（缓存，见 [令牌的状态](./index.md#令牌的状态)）：失效令牌不能用于 `refresh` 之外的接口，但**可以 `refresh`** 并换得绑定新角色名的令牌——客户端因此无需重新输入密码。**不吊销**令牌（吊销只发生在删除角色 / 删除启动器会话时）；角色与材质数据保留。
 
 **响应**：`200`，返回更新后的角色（`id`、`name`）。
 
@@ -398,7 +404,7 @@ DELETE /yggdrasil/profiles/{uuid}/{textureType}
 
 ### 获取材质文件
 
-`GET /textures/{hash}`
+`GET /yggdrasil/textures/{hash}`
 
 按材质的 hash（即材质 URL 文件名）返回材质图像文件。
 

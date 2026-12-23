@@ -2,6 +2,8 @@
 
 表名用小写+复数。时间一律采用 ISO 8601 UTC 字符串（`VARCHAR(32)`）存储，与 API 约定一致。
 
+**主键与 ID 表示**：主键一律为随机 UUID（存库即裸 UUID，无前缀）。文档示例中出现的 `d_` / `dc_` / `dcm_` / `p_` / `po_` / `b_` / `i_` / `v_` 等前缀**仅用于在示例中标明资源类型**，不写入数据库、不参与格式校验；API 请求 / 响应中的 ID 值与库内值完全一致。
+
 ## 权限体系说明
 
 采用**并行双模型**：
@@ -98,42 +100,66 @@
 
 > `(user_id, prefix_id)` 复合主键；同一用户同一前缀仅一条。当前佩戴记录在 `users.prefix_id`，必须为该用户持有的 `user_prefixes` 之一。
 
-### 投票 (votes)
+## 投票（Votes）
 
-| 列名             | 约束                                          | 描述/备注                  |
-|----------------|---------------------------------------------|------------------------|
-| id             | 主键                                          | 随机 UUID                |
-| title          | 不为空                                         | 投票标题                   |
-| description    | 可为空                                         | 描述                     |
-| option_type    | NOT NULL，枚举 `single`/`multiple`，默认 `single` | 单选 / 多选                |
-| max_selections | 必要时 NOT NULL，默认 0                           | 多选时最多可选选项数；0 表示不限制       |
-| start_at       | 可为空                                         | 开始时间（未到开始时间不生效/不展示）    |
-| end_at         | 不为空                                         | 结束时间                   |
-| created_by     | 可为空，外键 `users(id)`                          | 创建者（版主）                |
-| created_at     | 不为空                                         |                        |
+站内问卷 / 投票，是**可独立开关的后端模块**（`config/votes.toml` 的 `enabled`，见 [投票模块总览](endpoints/votes/index.md)）。**一人一票**、**结果不公开**（统计仅对 `management.votes.data` 开放）、**不改票性可配**。状态经 SSE 实时推送（不经数据库）。
 
-### 投票选项 (vote_options)
+### 题目 (vote_polls)
 
-| 列名         | 约束                 | 描述/备注   |
-|------------|--------------------|---------|
-| id         | 主键                 | 随机 UUID |
-| vote_id    | 不为空，外键 `votes(id)` | 所属投票    |
-| content    | 不为空                | 选项内容    |
-| sort_order | 不为空，默认 0           | 排序      |
+| 列名           | 约束                                                     | 描述/备注                                        |
+|--------------|--------------------------------------------------------|----------------------------------------------|
+| id           | 主键                                                     | 随机 UUID                                      |
+| title        | NOT NULL                                               | 标题（1..200 字符）                                |
+| description  | 可为空                                                    | 描述（≤ 5000 字符）                                |
+| option_type  | NOT NULL，枚举 `single`/`multiple`，默认 `single`            | 单选 / 多选；**发布后不可变更**                           |
+| max_selections | NOT NULL，默认 0                                        | 多选时最多可选数；`0` 表示不限制；`option_type = single` 时恒为 1 |
+| state        | NOT NULL，枚举 `draft`/`scheduled`/`open`/`closed`，默认 `draft` | 状态机；`closed` 为**终态，不可重开**                     |
+| start_at     | 可为空                                                    | 开始时间（发布时缺省为发布时刻）                             |
+| end_at       | NOT NULL                                               | 结束时间（`open` 期间只允许向后延长）                        |
+| allow_revote | NOT NULL，默认 `true`                                     | 是否允许改票 / 撤票（创建时缺省取 `votes.toml` 的 `allow_revote`） |
+| published_at | 可为空                                                    | 发布时间（`draft` 为空）                             |
+| closed_at    | 可为空                                                    | 截止时间（到点自动推进或手动 `close`）                       |
+| created_by   | NOT NULL，外键 `users(id)`                                | 创建者（版主及以上）                                   |
+| version      | NOT NULL，默认 0                                          | 乐观锁版本（`ETag` / `If-Match`）                   |
+| created_at   | 不为空                                                    |                                              |
+| updated_at   | 不为空                                                    |                                              |
 
-### 投票记录 (vote_answers)
+> 已发布题目**不提供物理删除**（仅 `draft` 可删），保留统计与审计痕迹；因此表中无 `deleted_at`。
 
-每个用户对一个投票最多投票一次；多选时一行一个被选选项。
+### 选项 (vote_options)
 
-| 列名         | 约束                        | 描述/备注   |
-|------------|---------------------------|---------|
-| id         | 主键                        | 随机 UUID |
-| vote_id    | 不为空，外键 `votes(id)`        | 所属投票    |
-| user_id    | 不为空，外键 `users(id)`        | 投票用户    |
-| option_id  | 不为空，外键 `vote_options(id)` | 被选选项    |
-| created_at | 不为空                       | 投票时间    |
+| 列名         | 约束                          | 描述/备注                     |
+|------------|-----------------------------|---------------------------|
+| id         | 主键                          | 随机 UUID                   |
+| poll_id    | NOT NULL，外键 `vote_polls(id)` | 所属题目                      |
+| content    | NOT NULL                    | 选项文案（1..200 字符）           |
+| sort_order | NOT NULL，默认 0                | 排序（列表按其升序）                |
+| created_at | 不为空                         |                           |
 
-> 唯一约束 `(vote_id, user_id, option_id)`；同一用户同一投票同一选项仅一条。
+> 选项在 `draft` / `scheduled` 可增删改（数量恒 ≥ 2）；`open` 及之后**冻结**：票与选项的对应关系不可再变。
+
+### 选票 (vote_ballots)
+
+一人一题一张票；选票实体独立于选项关联，使"改票 = 原子替换"成立。
+
+| 列名           | 约束                          | 描述/备注                    |
+|--------------|-----------------------------|--------------------------|
+| id           | 主键                          | 随机 UUID                  |
+| poll_id      | NOT NULL，外键 `vote_polls(id)` | 所属题目                     |
+| user_id      | NOT NULL，外键 `users(id)`      | 投票用户（**不提供匿名投票**）        |
+| submitted_at | NOT NULL                    | 首次投票时间（改票不变）             |
+| updated_at   | NOT NULL                    | 最后改动时间                   |
+| version      | NOT NULL，默认 0                | 选票版本（改票 / 撤票重置时递增）       |
+| UNIQUE       | `(poll_id, user_id)`        | **一人一票的数据库层保证**          |
+
+### 选票选择项 (vote_ballot_selections)
+
+| 列名        | 约束                            | 描述/备注            |
+|-----------|-------------------------------|------------------|
+| ballot_id | 主键，外键 `vote_ballots(id)`      | 所属选票             |
+| option_id | 主键，外键 `vote_options(id)`      | 被选选项             |
+
+> `(ballot_id, option_id)` 复合主键：单选 1 行，多选 N 行。统计（票数 / 比例）一律由本表聚合，**不维护计数列**，避免与选票真相源漂移。
 
 ## 讨论区（Discussion）
 
@@ -202,6 +228,8 @@
 | updated_at   | 不为空                                        |                                           |
 
 > `references` 一致性：`parent_id` / `root_id` / `answer_comment_id` 均不得跨讨论引用（后端校验），否则线程树与答案归属会错乱。
+>
+> **外键语义**（与 `CASCADE` 的全局默认不同，逐列定义）：`discussion_comments.discussion_id` → `CASCADE`（评论从属于讨论）；`discussion_comments.parent_id` / `root_id` → `SET NULL`；`discussions.answer_comment_id` → **`SET NULL`**（若误配 `CASCADE`，删除答案评论会连带删除整条讨论）；`discussions.category_id` → `RESTRICT`（分类删除必须经显式迁移，见 [管理侧删除分类](endpoints/discussion/EP-management.md#delete-managementdiscussioncategoriescategoryid)）。
 
 ## 封禁 (bans)
 
@@ -231,10 +259,12 @@ UUID 与名称全局唯一，名称可变。
 |------------|-------------------------|-----------------------|
 | id         | 主键                      | 角色 UUID（无符号）          |
 | user_id    | NOT NULL，外键 `users(id)` | 所属账号                  |
-| name       | NOT NULL，UNIQUE         | 角色名称                  |
-| model      | NOT NULL，默认 `default`   | 材质模型 `default`/`slim` |
+| name       | NOT NULL，UNIQUE         | 角色名称（3~16，字母 / 数字 / 下划线） |
+| model      | NOT NULL，默认 `default`   | **对外返回的材质模型** `default`/`slim`：来源为该角色当前 SKIN 材质的 `model`（为空 / 空串一律归一为 `default`）；无 SKIN 材质时保持 `default` |
 | created_at | 不为空                     |                       |
 | updated_at | 不为空                     |                       |
+
+> `uploadableTextures`（可上传材质类型）**不落库**：由 `yggdrasil.toml` 的 `uploadable_textures` 统一决定（默认 `skin`，可配为 `skin,cape`），见 [Yggdrasil 入口](endpoints/yggdrasil/index.md)。
 
 ### 启动器会话 (yggdrasil_auth_records)
 
@@ -245,8 +275,8 @@ UUID 与名称全局唯一，名称可变。
 | id           | 主键                                  | 启动器会话 ID（无符号 UUID）                 |
 | user_id      | NOT NULL，外键 `users.id`              | 所属账号                               |
 | email        | NOT NULL，UNIQUE                     | 启动器会话登录名（生成格式见 yggdrasil/index.md） |
-| profile_id   | NOT NULL，外键 `yggdrasil_profiles.id` | 绑定的角色                              |
-| raw_password | NOT NULL                            | 启动器会话认证凭据（随机无符号 UUID，长度可配置）        |
+| profile_id   | NOT NULL，外键 `yggdrasil_profiles.id`，**ON DELETE CASCADE** | 绑定的角色；角色删除时该启动器会话随之删除（登录名释放），见 [删除角色](endpoints/yggdrasil/EP-api.md) |
+| raw_password | NOT NULL                            | 启动器会话认证凭据（随机无符号 UUID，长度可配置）。**全局"密码一律 Bcrypt"的例外**：该凭据需可回显给用户/管理端，须以可逆加密（AES-GCM / KMS 封装）存储，且仅在「创建会话」与「管理端查看」响应中回显 |
 | created_at   | 不为空                                 |                                    |
 
 ### 角色材质 (yggdrasil_textures)
@@ -256,13 +286,13 @@ UUID 与名称全局唯一，名称可变。
 | 列名           | 约束                                  | 描述/备注              |
 |--------------|-------------------------------------|--------------------|
 | id           | BIGINT 自增主键                         |                    |
-| profile_id   | NOT NULL，外键 `yggdrasil_profiles.id` | 所属角色               |
+| profile_id   | 可为空，外键 `yggdrasil_profiles.id`（ON DELETE SET NULL） | 所属角色；**为 `NULL` 表示孤儿材质**（仍保留文件但无角色引用，可由管理端清理） |
 | texture_type | NOT NULL，`skin`/`cape`              | 材质类型               |
-| hash         | NOT NULL                            | 材质文件 hash（URL 文件名） |
-| model        | 可为空                                 | 材质模型               |
+| hash         | NOT NULL，**UNIQUE**                 | 材质文件 hash（内容寻址，同字节同 hash；URL 文件名） |
+| model        | 可为空                                 | 该材质的模型（仅 `skin` 有意义，可为 `slim` / 空串；空串按 `default` 处理） |
 | created_at   | 不为空                                 |                    |
 | updated_at   | 不为空                                 |                    |
-| UNIQUE       | `(profile_id, texture_type)`        | 每类至多一条             |
+| UNIQUE       | `(profile_id, texture_type)`        | 每个角色每类至多一条（`profile_id IS NULL` 的孤儿行不受此约束） |
 
 ## 后台账户
 
@@ -276,10 +306,13 @@ UUID 与名称全局唯一，名称可变。
 | role               | NOT NULL，枚举 `admin`/`super_admin`，默认 `admin` | 后台级别：普通管理 / 超级管理                         |
 | password_hash      | 可为空                                          | 后台登录密码的 Bcrypt 哈希；为空表示处于「待设密」状态            |
 | must_change_password | NOT NULL，默认 `true`                          | 待设密标记：首次登录须先经 `set-password` 设置强密码；被重置后置回 `true` |
+| disabled           | NOT NULL，默认 `false`                          | 是否已停用（降级为 `admin` 以下时置 `true`，**不物理删除**该行，以保留历史审计关联；再次提升为 `admin` 时复用本行并复位） |
+| disabled_at        | 可为空                                          | 停用时间                                          |
 | created_at         | 不为空                                          |                                             |
 | updated_at         | 不为空                                          |                                             |
 
 > - 用户被提升为 `admin`（后台「系统角色变更」为 Admin）时**不会自动生成密码**，而是创建处于**待设密**状态（`password_hash` 为空、`must_change_password = true`）的后台账户；首次进入后台须经 `POST /management/console/auth/set-password` 手动设置强密码（强度必须达标，且 Bcrypt 比对不能与主站密码一致）。SuperAdmin 可用 `reset-password` 将普通 Admin 重置回待设密状态。
+> - 降级为 `admin` 以下**不删除**后台账户，而是 `disabled = true`：`console_audit_logs.admin_id` 仍指向有效行，历史操作链不断裂；停用账户登录返回 `403 ConsoleAdminDisabled`。
 > - 由后端终端 `/admin` 命令设置的为 `super_admin`，其后台密码由终端**随即生成**（见 [后端命令系统](backend.md)），SuperAdmin 的后台密码仅能由终端 `/admin` 控制。
 > - 级别来源：提升为 `admin` 时默认 `admin`；`/admin` 命令设置为 `super_admin`。
 > - 后台会话（JWT 的 `jti`）存于缓存，不在此表，见 [缓存](cache.md)。
@@ -354,13 +387,16 @@ UUID 与名称全局唯一，名称可变。
 - `bans.user_id` UNIQUE。
 - `yggdrasil_profiles.name` 唯一索引；`user_id` 索引。
 - `yggdrasil_auth_records.email` 唯一索引；`user_id`、`profile_id` 索引。
-- `yggdrasil_textures(profile_id, texture_type)` UNIQUE；`profile_id` 索引。
+- `yggdrasil_textures.hash` **UNIQUE**（内容寻址）；`yggdrasil_textures(profile_id, texture_type)` UNIQUE；`profile_id` 索引。
 - `console_admins.user_id` UNIQUE。
-- `vote_answers(vote_id, user_id, option_id)` 唯一索引；`vote_id`、`user_id` 索引。
+- `vote_polls(state, start_at)` 索引（定时推进扫描）；`vote_polls(created_at)` 索引；`vote_polls(created_by)` 索引。
+- `vote_options(poll_id, sort_order)` 索引。
+- `vote_ballots(poll_id, user_id)` **UNIQUE**；`vote_ballots(poll_id, submitted_at)` 索引。
+- `vote_ballot_selections(ballot_id, option_id)` 复合主键；`option_id` 索引（按选项聚合统计）。
 - `discussion_categories.name`、`discussion_categories.slug` 唯一索引。
-- `discussions.number` **UNIQUE**；`discussions(category_id, pinned, created_at, id)` 组合索引（列表游标翻页 + 置顶过滤）；`discussions(pinned, pinned_at)` 索引（置顶列表）；`discussions(author_id, created_at)` 索引。
+- `discussions.number` **UNIQUE**；`discussions(category_id, pinned, created_at, id)` 组合索引（列表按创建时间游标翻页）；`discussions(category_id, pinned, updated_at, id)` 组合索引（`sort=updated`）；`discussions(category_id, pinned, comment_count, id)` 组合索引（`sort=comments`）；`discussions(pinned, pinned_at)` 索引（置顶列表）；`discussions(author_id, created_at)` 索引。
 - `discussion_comments(discussion_id, created_at, id)` 组合索引（评论游标翻页）；`discussion_comments(root_id, created_at)` 索引；`discussion_comments(parent_id)`、`discussion_comments(author_id)` 索引。
 - `notifications(target_user_id)`、`announcements(published_at)` 索引。
 - `audit_logs(created_at)`、`console_audit_logs(created_at)` 索引。
 
-> 外键 `ON DELETE CASCADE` 级联删除保证一致性；审计日志表不参与级联删除（保留历史）。
+> **外键删除语义按关系挑选，不一律 `CASCADE`**：真正从属（评论 → 讨论、材质 → 角色、选项 → 题目、选票选择 → 选票）用 `CASCADE`；可选引用的指针（`discussions.answer_comment_id`、`discussion_comments.parent_id` / `root_id`）用 `SET NULL`；不可隐式消失的归属（`discussions.category_id`）用 `RESTRICT` 并要求显式迁移。审计日志表不参与级联删除（保留历史）。逐列的约定见各表小节。
